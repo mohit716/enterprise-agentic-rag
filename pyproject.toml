@@ -17,13 +17,16 @@ dependencies = [
   "huggingface-hub>=0.34,<2",
   "openai>=2,<4",
   "langgraph>=1.2,<2",
+  "fastapi>=0.115,<1",
+  "uvicorn>=0.30,<1",
 ]
 
 [project.optional-dependencies]
-test = ["pytest>=8,<10"]
+test = ["pytest>=8,<10", "httpx>=0.27,<1"]
 
 [project.scripts]
 ear = "enterprise_rag.cli:main"
+ear-api = "enterprise_rag.api:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

@@ -1,8 +1,10 @@
-# Enterprise Agentic RAG: validated local V4 pipeline
+# Enterprise Agentic RAG: local experiments and API
 
 This repository contains a working, local-first retrieval and answer-generation
-pipeline evaluated on a bounded sample of EnterpriseRAG-Bench. It is the V4
-baseline, with a 2,048-token OpenAI output limit and strict citation checks.
+pipeline evaluated on a bounded sample of EnterpriseRAG-Bench. V1–V13 reports
+preserve the incremental experiments. The EAR-9 API recommends conventional
+hybrid RAG; bounded agentic and evidence-driven adaptive modes remain selectable.
+The V4 whole-document baseline has a 2,048-token OpenAI output limit and strict citation checks.
 Downloaded Parquet and derived samples stay outside Git. Runtime retrieval reads
 only document fields and never loads benchmark answers, answer facts, or
 expected IDs. The repository includes regression tests and sanitized evaluation
@@ -254,6 +256,48 @@ reports. The source-backed holdout and corpus-absent probes are defined in
 `scripts/v13_sets.py`. Checkpoint, frozen configuration, and manual review
 are under `data/derived/evidence_evaluation_v13/`. Fresh evaluation calls
 incur OpenAI API charges. V13 is not the application default.
+
+## EAR-9 local FastAPI service
+
+See [ADR 0001](docs/adr/0001-application-rag-mode.md) for the measured mode
+decision and [the implementation report](reports/ear9-fastapi-implementation.md)
+for Jira scope, limitations, and tests. The API reads the existing populated
+`enterprise_rag_chunk_eval` PostgreSQL database and `documents-eval` Azurite
+container from the isolated 212-document evaluation. Run the V5 ingestion
+script first if those stores are empty. Set `OPENAI_API_KEY` only in the ignored
+`.env` file. Install dependencies and start the local services:
+
+```powershell
+python -m pip install -e ".[test]"
+docker compose up -d
+ear-api
+```
+
+The API binds to `127.0.0.1:8000` by default. Open
+`http://127.0.0.1:8000/docs` for interactive OpenAPI documentation, or fetch
+`http://127.0.0.1:8000/openapi.json`. It has no authentication yet and rejects
+non-loopback binding. `/health` checks process liveness; `/ready` requires the
+populated chunk index and Azurite. The existing CLI's whole-document default
+and V1–V13 experiment configurations are unchanged.
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:8000/health
+Invoke-RestMethod http://127.0.0.1:8000/ready
+Invoke-RestMethod http://127.0.0.1:8000/api/v1/modes
+Invoke-RestMethod http://127.0.0.1:8000/api/v1/search -Method Post -ContentType 'application/json' -Body '{"query":"What does perf-canary measure?","strategy":"hybrid"}'
+Invoke-RestMethod http://127.0.0.1:8000/api/v1/chat -Method Post -ContentType 'application/json' -Body '{"question":"What does perf-canary measure?","mode":"hybrid"}'
+Invoke-RestMethod http://127.0.0.1:8000/api/v1/chat -Method Post -ContentType 'application/json' -Body '{"question":"What does perf-canary measure?","mode":"agentic"}'
+Invoke-RestMethod http://127.0.0.1:8000/api/v1/chat -Method Post -ContentType 'application/json' -Body '{"question":"What does perf-canary measure?","mode":"adaptive"}'
+Invoke-RestMethod http://127.0.0.1:8000/api/v1/documents/dsid_e54ef48bae78474684a957cf613d47d5
+```
+
+The chat response contains `answer`, `execution_mode`, `answer_status`
+(`sufficient`, `partial`, `insufficient_evidence`, or `error`), `citations`,
+`request_id`, `latency_seconds`, `token_usage`, `retrieval_calls`, `llm_calls`,
+`termination_reason`, and `errors`. Set `RAG_API_DEFAULT_MODE`,
+`RAG_API_REQUEST_TIMEOUT_SECONDS`, `RAG_API_OPENAI_TIMEOUT_SECONDS`,
+`RAG_API_CHUNK_DATABASE`, or `RAG_API_BLOB_CONTAINER` in `.env` if needed.
+The existing `RAG_AGENT_*` bounds and `LLM_MAX_TOKENS` still apply.
 
 To clear local database and Blob data, run `docker compose down -v` after
 stopping the services. This deletes both Docker volumes. Raw Parquet and the
