@@ -1,0 +1,1941 @@
+EAR-6 RAG V9 PostgreSQL full-text and reciprocal-rank-fusion evaluation
+Rendered: 2026-11-26T00:40:13-05:00
+64 independent OpenAI calls: 16 questions x four retrieval strategies. The original eight and eight previously unused held-out questions are evaluated separately.
+Strategies: V4 whole-document vector top 5; V8 chunk-vector top 5 + balanced6000; PostgreSQL lexical top 5 + balanced6000; equal-weight RRF of top-20 vector and top-20 lexical chunks (k=60), top 5 + balanced6000.
+PostgreSQL FTS uses English to_tsvector over title+content and ts_rank_cd. Natural-language questions are converted to OR terms, with English stemming and stopword handling by PostgreSQL. This is not Azure BM25 or Azure semantic ranking.
+The only index addition is a GIN expression index on existing document_chunks; no rows, embeddings, chunking, LLM, prompt, output cap, or default retrieval setting changed.
+Chunk strategies reuse V8's 6000-token proxy budget, Azurite parent documents, parent allocation, overlap deduplication, citation validation, response-completion handling, and generation metadata.
+Lexical-only does not compute a query embedding. V4 retains its original whole-document prompt behavior and per-hit 12000-character cap.
+Held-out selection: first eight non-target documents with >2200 source characters after SHA-256('EAR-6-heldout-v1:' + doc_id) sort; questions and anchors frozen in scripts/heldout_v9.py before V9 retrieval runs. They share the 212-document index but not prior question sets.
+Held-out definition SHA-256: a082f0a35f0447efe5085bd5b10f17cbe6cf19b3c712fece87e834c26f6d110a
+Corpus SHA-256: f12d4c15982d48e64c280368b0eb30f1ff4c169bde1363f6d4bcdfd91b7b4152; chunk manifest SHA-256: 7a09b655e78508c0f145724b33a9e43d7879176c74b49b2404298b7457be54c7
+V4–V8 report SHA-256: a8cf726f5751c56167885bac7095e18af8507f921a4a3d874d76df896582cad6/12daf3b05ac9f161e08ad1c24438675cdad73fe16dbd820283798485fcd760f9/2e07c829f1c7a676c6610084b894be2c6f3a4ab212f727c2619bc3db2040aa64/b3764689a05775b48a3900663b25ff567660e1410b5487f69ce4cf8f81790bd8/eb624c56fa6c303b2bc2b9c9b2f69d635f2e7edbb5e891928a1b161d92bcad22
+Embedding: sentence-transformers/all-MiniLM-L6-v2 @ 1110a243fdf4706b3f48f1d95db1a4f5529b4d41; LLM: gpt-6-luna; output cap 2048; context proxy budget 6000
+Index rows: 2532 chunks / 212 parents; FTS index bytes: 1597440; total chunk table/index bytes: 11059200; V4 whole-doc index rows: 212
+Reference anchors are evaluation-only. Fact coverage requires complete source-anchor characters in prompt context; passage coverage requires >=80% of a 400-character source window. V4 coverage accounts for its per-hit character cap.
+
+Aggregate comparison
+original (8 questions):
+  v4_vector: strict PASS 8/8; document recall 1.000; facts 32/32; passages 11/11; mean unique parents 5.00; input/cached/output/reasoning 73716/0/2599/0; mean latency 3.253s; valid citations 8/8; completed 8/8; errors 0/8
+  v8_vector: strict PASS 7/8; document recall 1.000; facts 32/32; passages 11/11; mean unique parents 2.62; input/cached/output/reasoning 32047/2224/2284/0; mean latency 3.109s; valid citations 8/8; completed 8/8; errors 0/8
+  lexical: strict PASS 7/8; document recall 1.000; facts 32/32; passages 11/11; mean unique parents 1.38; input/cached/output/reasoning 29226/5930/2584/0; mean latency 2.992s; valid citations 8/8; completed 8/8; errors 0/8
+  hybrid_rrf: strict PASS 7/8; document recall 1.000; facts 32/32; passages 11/11; mean unique parents 1.88; input/cached/output/reasoning 29252/11108/2635/0; mean latency 3.159s; valid citations 8/8; completed 8/8; errors 0/8
+heldout (8 questions):
+  v4_vector: strict PASS 7/8; document recall 1.000; facts 29/29; passages 8/8; mean unique parents 5.00; input/cached/output/reasoning 62965/0/1516/0; mean latency 2.070s; valid citations 7/8; completed 8/8; errors 1/8
+  v8_vector: strict PASS 7/8; document recall 1.000; facts 29/29; passages 8/8; mean unique parents 2.12; input/cached/output/reasoning 26438/3045/1452/0; mean latency 2.055s; valid citations 7/8; completed 8/8; errors 1/8
+  lexical: strict PASS 7/8; document recall 0.875; facts 26/29; passages 7/8; mean unique parents 3.25; input/cached/output/reasoning 37618/1850/1422/0; mean latency 2.141s; valid citations 7/8; completed 8/8; errors 1/8
+  hybrid_rrf: strict PASS 7/8; document recall 1.000; facts 29/29; passages 8/8; mean unique parents 2.00; input/cached/output/reasoning 28492/6166/1409/0; mean latency 2.108s; valid citations 7/8; completed 8/8; errors 1/8
+all (16 questions):
+  v4_vector: strict PASS 15/16; document recall 1.000; facts 61/61; passages 19/19; mean unique parents 5.00; input/cached/output/reasoning 136681/0/4115/0; mean latency 2.661s; valid citations 15/16; completed 16/16; errors 1/16
+  v8_vector: strict PASS 14/16; document recall 1.000; facts 61/61; passages 19/19; mean unique parents 2.38; input/cached/output/reasoning 58485/5269/3736/0; mean latency 2.582s; valid citations 15/16; completed 16/16; errors 1/16
+  lexical: strict PASS 14/16; document recall 0.938; facts 58/61; passages 18/19; mean unique parents 2.31; input/cached/output/reasoning 66844/7780/4006/0; mean latency 2.566s; valid citations 15/16; completed 16/16; errors 1/16
+  hybrid_rrf: strict PASS 14/16; document recall 1.000; facts 61/61; passages 19/19; mean unique parents 1.94; input/cached/output/reasoning 57744/17274/4044/0; mean latency 2.633s; valid citations 15/16; completed 16/16; errors 1/16
+Quality judgments are manual against the frozen reference facts; one run per cell does not measure generation variance. No strategy was selected as the new default.
+
+Observed findings
+Hybrid used 57744 input tokens, 57.8% fewer than V4 and 1.3% fewer than V8 across the 16 calls. These are raw API input tokens, including cached input.
+On held-out H3, lexical-only omitted the authzMapper source and answered 'I don't know'; RRF recovered the source. V4, V8, and RRF still omitted the KMS key ARN condition although that source text was present in their prompts.
+On original D4, all three chunk-context answers omitted the security-gate network diagram, scoped access list, and KMS proof despite those source passages being present in the prompts. The V4 answer included them. Retrieval recall alone therefore overstates answer completeness.
+All H5 answers gave the correct Go SDK cause and workaround with a complete document citation. The existing citation validator rejected literal Go [] syntax as a malformed citation; this is a validator false positive, reported as an error without changing validation.
+All 64 API responses completed. A single generation per cell and small held-out set do not establish a statistically reliable latency or quality win. The default remains unchanged.
+Post-run context audit: all chunk contexts matched exact source spans, stayed within 6000 proxy tokens, and had source-ordered, non-overlapping spans per parent.
+
+Per-question results
+============================================================================================
+Q1 (original): What is the purpose of the perf-canary service, and what performance metrics does it collect?
+Expected parent IDs (evaluation only): dsid_e54ef48bae78474684a957cf613d47d5
+Reference facts (evaluation only): perf-canary is a synthetic inference workload; latency and throughput metrics
+-- v4_vector --
+Answer grade: PASS; notes: Answers the requested points with source support.
+Document recall: 1.000; unique parents: 5; context proxy tokens: None
+Fact coverage: 4/4; passage coverage: 1/1
+Fact anchors: always-on=yes; p50/p95/p99=yes; tokens/sec=yes; prefill/decode=yes
+Passage windows: p50/p95/p99=100%
+Citation validity: valid; cited IDs: dsid_e54ef48bae78474684a957cf613d47d5
+API response ID/status/incomplete reason: resp_0d58ccdff5613873016b07c413422887d2b450c6455762baf0/completed/None
+Tokens input/cached/output/reasoning/total: 11099/0/108/0/11207
+Overall latency: 2.792s; API latency: 2.6417868999997154s
+Stage latency embedding/retrieval/generation: 0.105s/0.044s/2.642s
+Errors: None
+Retrieved whole documents (rank | ID | similarity):
+  1 | dsid_e54ef48bae78474684a957cf613d47d5 | 0.715073
+  2 | dsid_cb51d298d4ea4b5c83ea6b5d44059ec9 | 0.608398
+  3 | dsid_9176c95ed91945db99211f421abd7f5f | 0.453721
+  4 | dsid_09066290ae1147e3ae48e177f3303fd2 | 0.444899
+  5 | dsid_85fcc4e803c04e9dbb1bfb774834496b | 0.438061
+Excluded source spans: 0
+Generated answer (verbatim):
+perf-canary is an always-on synthetic workload that calls internal inference endpoints for a curated set of models, helping monitor performance while staying within an overhead budget and avoiding customer data [dsid_e54ef48bae78474684a957cf613d47d5].
+
+It emits latency percentiles (p50/p95/p99), tokens per second, prefill/decode performance, queueing time, and batch statistics [dsid_e54ef48bae78474684a957cf613d47d5].
+
+-- v8_vector --
+Answer grade: PASS; notes: Answers the requested points with source support.
+Document recall: 1.000; unique parents: 3; context proxy tokens: 4966
+Fact coverage: 4/4; passage coverage: 1/1
+Fact anchors: always-on=yes; p50/p95/p99=yes; tokens/sec=yes; prefill/decode=yes
+Passage windows: p50/p95/p99=100%
+Citation validity: valid; cited IDs: dsid_e54ef48bae78474684a957cf613d47d5
+API response ID/status/incomplete reason: resp_0fe5cf0264adb04c016b07c41597dc87d2bd8b0381947691ee/completed/None
+Tokens input/cached/output/reasoning/total: 4378/0/107/0/4485
+Overall latency: 1.997s; API latency: 1.4992793999845162s
+Stage latency embedding/retrieval/generation: 0.011s/0.486s/1.499s
+Errors: None
+Seed retrieval (rank | parent | chunk | vector rank/similarity | lexical rank/score | RRF score):
+  1 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#2 | 1/0.7051242941469845 | None/None | None
+  2 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#0 | 2/0.6180552699500045 | None/None | None
+  3 | dsid_77c10c0717a74b3e8a3d9c110a72ed81 | dsid_77c10c0717a74b3e8a3d9c110a72ed81#2 | 3/0.5759768486022949 | None/None | None
+  4 | dsid_c26acbe60603443eb3b457abd5d45a98 | dsid_c26acbe60603443eb3b457abd5d45a98#2 | 4/0.5296287220937784 | None/None | None
+  5 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#7 | 5/0.5261074304580688 | None/None | None
+Parent allocation (rank | ID | reserved/allocated proxy tokens | included/excluded chars):
+  1 | dsid_e54ef48bae78474684a957cf613d47d5 | 2000/3329 | 12894/0
+  2 | dsid_77c10c0717a74b3e8a3d9c110a72ed81 | 2000/1121 | 4161/0
+  3 | dsid_c26acbe60603443eb3b457abd5d45a98 | 2000/516 | 1627/0
+Excluded source spans: 0
+Generated answer (verbatim):
+perf-canary is an always-on synthetic workload that calls internal inference endpoints for a curated set of models, helping monitor performance while staying within an overhead budget and avoiding customer data.[dsid_e54ef48bae78474684a957cf613d47d5]
+
+It collects metrics including p50/p95/p99 latency, tokens per second, prefill/decode performance, queueing time, and batch statistics.[dsid_e54ef48bae78474684a957cf613d47d5]
+
+-- lexical --
+Answer grade: PASS; notes: Answers the requested points with source support.
+Document recall: 1.000; unique parents: 1; context proxy tokens: 3329
+Fact coverage: 4/4; passage coverage: 1/1
+Fact anchors: always-on=yes; p50/p95/p99=yes; tokens/sec=yes; prefill/decode=yes
+Passage windows: p50/p95/p99=100%
+Citation validity: valid; cited IDs: dsid_e54ef48bae78474684a957cf613d47d5
+API response ID/status/incomplete reason: resp_09bb80b47de0a310016b07c417465887d2999f12c78396f399/completed/None
+Tokens input/cached/output/reasoning/total: 2957/0/108/0/3065
+Overall latency: 1.622s; API latency: 1.440454400028102s
+Stage latency embedding/retrieval/generation: 0.000s/0.181s/1.440s
+Errors: None
+Seed retrieval (rank | parent | chunk | vector rank/similarity | lexical rank/score | RRF score):
+  1 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#0 | None/None | 1/1.5 | None
+  2 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#10 | None/None | 2/1.3000001 | None
+  3 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#2 | None/None | 3/1.3000001 | None
+  4 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#6 | None/None | 4/1.2 | None
+  5 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#3 | None/None | 5/0.90000004 | None
+Parent allocation (rank | ID | reserved/allocated proxy tokens | included/excluded chars):
+  1 | dsid_e54ef48bae78474684a957cf613d47d5 | 6000/3329 | 12894/0
+Excluded source spans: 0
+Generated answer (verbatim):
+perf-canary is an always-on synthetic workload that calls internal inference endpoints for a curated set of models. It measures performance without capturing or emitting customer data. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+It collects latency percentiles (p50, p95, p99), tokens per second, prefill and decode performance, queueing time, and batch statistics. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+-- hybrid_rrf --
+Answer grade: PASS; notes: Answers the requested points with source support.
+Document recall: 1.000; unique parents: 1; context proxy tokens: 3329
+Fact coverage: 4/4; passage coverage: 1/1
+Fact anchors: always-on=yes; p50/p95/p99=yes; tokens/sec=yes; prefill/decode=yes
+Passage windows: p50/p95/p99=100%
+Citation validity: valid; cited IDs: dsid_e54ef48bae78474684a957cf613d47d5
+API response ID/status/incomplete reason: resp_0c37df36b8dc057a016b07c418f17887d28df00d6dcc2306be/completed/None
+Tokens input/cached/output/reasoning/total: 2957/2954/122/0/3079
+Overall latency: 1.515s; API latency: 1.2644042000174522s
+Stage latency embedding/retrieval/generation: 0.009s/0.241s/1.264s
+Errors: None
+Seed retrieval (rank | parent | chunk | vector rank/similarity | lexical rank/score | RRF score):
+  1 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#0 | 2/0.6180552699500045 | 1/1.5 | 0.03252247488101534
+  2 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#2 | 1/0.7051242941469845 | 3/1.3000001 | 0.032266458495966696
+  3 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#9 | 6/0.5209690617937418 | 7/0.90000004 | 0.03007688828584351
+  4 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#6 | 15/0.4925809805046937 | 4/1.2 | 0.028958333333333336
+  5 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#1 | 7/0.5193707633393557 | 14/0.6 | 0.028438886647841874
+Parent allocation (rank | ID | reserved/allocated proxy tokens | included/excluded chars):
+  1 | dsid_e54ef48bae78474684a957cf613d47d5 | 6000/3329 | 12894/0
+Excluded source spans: 0
+Generated answer (verbatim):
+perf-canary is a lightweight, always-on synthetic workload that calls internal inference endpoints for a curated set of models. It is intended to measure performance while staying within the overhead budget and avoiding the collection or emission of customer data. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+It collects latency percentiles (p50, p95, p99), tokens per second, prefill/decode performance, queueing time, and batch statistics. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+============================================================================================
+Q2 (original): If the perf-canary service needs to be immediately disabled in production, what steps should the on-call engineer take, and which dashboards should they monitor?
+Expected parent IDs (evaluation only): dsid_e54ef48bae78474684a957cf613d47d5
+Reference facts (evaluation only): production disable options; dashboards and post-disable monitoring
+-- v4_vector --
+Answer grade: PASS; notes: Answers the requested points with source support.
+Document recall: 1.000; unique parents: 5; context proxy tokens: None
+Fact coverage: 5/5; passage coverage: 2/2
+Fact anchors: Primary dashboards:=yes; Capacity/overhead=yes; ### D1. Preferred=yes; ### D2. Secondary=yes; ### D3. Last resort=yes
+Passage windows: Primary dashboards:=100%; ## Procedure D=100%
+Citation validity: valid; cited IDs: dsid_e54ef48bae78474684a957cf613d47d5
+API response ID/status/incomplete reason: resp_0b42bc80c2041f41016b07c4238f4887d2b2d3a2963dbcc480/completed/None
+Tokens input/cached/output/reasoning/total: 8906/0/339/0/9245
+Overall latency: 3.365s; API latency: 3.339547599956859s
+Stage latency embedding/retrieval/generation: 0.013s/0.012s/3.340s
+Errors: None
+Retrieved whole documents (rank | ID | similarity):
+  1 | dsid_e54ef48bae78474684a957cf613d47d5 | 0.720561
+  2 | dsid_cb51d298d4ea4b5c83ea6b5d44059ec9 | 0.537605
+  3 | dsid_2800b1aaabfd42489f8a5408dcb2f0bd | 0.502904
+  4 | dsid_3e7cf5be42d84f2880858c726b65998f | 0.490731
+  5 | dsid_fe07ec3d8dde49efae487e6fadc66a77 | 0.469161
+Excluded source spans: 0
+Generated answer (verbatim):
+1. **Use the control-plane kill switch first:** disable perf-canary for the affected region. Confirm it has refreshed its config by checking for `targets=0` or `disabled=true` in logs/metrics. Verify inference-endpoint QPS falls to approximately zero and metrics stop changing apart from heartbeat/health. [dsid_e54ef48bae78474684a957cf613d47d5]
+2. **If full disable is unavailable but config is reachable,** empty the region’s model allowlist or set its QPS cap to zero, then verify the request loop stops. [dsid_e54ef48bae78474684a957cf613d47d5]
+3. **If the config plane is unavailable or the service is misbehaving,** scale the `perf-canary` Deployment to zero and confirm endpoint QPS drops; note in the incident thread why this last resort was needed. [dsid_e54ef48bae78474684a957cf613d47d5]
+4. **After disabling:** if privacy or safety concerns prompted the action, open at least a Sev2 incident and notify Security & Compliance. If overhead prompted it, capture before-and-after GPU utilization and canary QPS. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+Monitor the **Grafana “Perf Canary – Per Model”** dashboard for p95 and tokens/sec breakdowns, and the **capacity/overhead dashboards** for GPU utilization and canary QPS counters. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+-- v8_vector --
+Answer grade: PASS; notes: Answers the requested points with source support.
+Document recall: 1.000; unique parents: 1; context proxy tokens: 3329
+Fact coverage: 5/5; passage coverage: 2/2
+Fact anchors: Primary dashboards:=yes; Capacity/overhead=yes; ### D1. Preferred=yes; ### D2. Secondary=yes; ### D3. Last resort=yes
+Passage windows: Primary dashboards:=100%; ## Procedure D=100%
+Citation validity: valid; cited IDs: dsid_e54ef48bae78474684a957cf613d47d5
+API response ID/status/incomplete reason: resp_0858b6132f8c2a67016b07c41a609887d2b963524357fab1b2/completed/None
+Tokens input/cached/output/reasoning/total: 2968/0/312/0/3280
+Overall latency: 3.066s; API latency: 2.9277422999730334s
+Stage latency embedding/retrieval/generation: 0.013s/0.125s/2.928s
+Errors: None
+Seed retrieval (rank | parent | chunk | vector rank/similarity | lexical rank/score | RRF score):
+  1 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#2 | 1/0.7195631171054048 | None/None | None
+  2 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#11 | 2/0.6751124456457838 | None/None | None
+  3 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#0 | 3/0.6506924657775535 | None/None | None
+  4 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#16 | 4/0.6498117059581466 | None/None | None
+  5 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#9 | 5/0.6353085475792232 | None/None | None
+Parent allocation (rank | ID | reserved/allocated proxy tokens | included/excluded chars):
+  1 | dsid_e54ef48bae78474684a957cf613d47d5 | 6000/3329 | 12894/0
+Excluded source spans: 0
+Generated answer (verbatim):
+1. **Disable it through the control plane first:** turn off perf-canary for the affected region, then confirm it has refreshed its config (for example, logs or a metric show `targets=0` or `disabled=true`). Verify inference-endpoint QPS falls to about zero and metrics stop changing apart from heartbeat/health signals. [dsid_e54ef48bae78474684a957cf613d47d5]
+2. **If that path is unavailable:** set the region’s model allowlist to empty or QPS cap to zero, and verify the request loop stops. If configuration is unavailable or the service is misbehaving, **scale the Deployment to zero** and confirm endpoint QPS drops; explain in the incident thread why this last resort was needed. [dsid_e54ef48bae78474684a957cf613d47d5]
+3. **If the disable is due to a privacy or safety concern:** open at least a Sev2 incident and notify Security & Compliance. If due to overhead, capture GPU utilization and canary QPS before and after disabling. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+Monitor the **“Perf Canary – Per Model” Grafana dashboard** for p95, tokens/sec, and breakdowns, plus the **capacity/overhead view** for GPU utilization and canary QPS counters. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+-- lexical --
+Answer grade: PASS; notes: Answers the requested points with source support.
+Document recall: 1.000; unique parents: 1; context proxy tokens: 3329
+Fact coverage: 5/5; passage coverage: 2/2
+Fact anchors: Primary dashboards:=yes; Capacity/overhead=yes; ### D1. Preferred=yes; ### D2. Secondary=yes; ### D3. Last resort=yes
+Passage windows: Primary dashboards:=100%; ## Procedure D=100%
+Citation validity: valid; cited IDs: dsid_e54ef48bae78474684a957cf613d47d5
+API response ID/status/incomplete reason: resp_03d54b5cbb234d49016b07c41d8e0887d2af323983f2e228ea/completed/None
+Tokens input/cached/output/reasoning/total: 2968/2965/335/0/3303
+Overall latency: 2.931s; API latency: 2.6521948000299744s
+Stage latency embedding/retrieval/generation: 0.000s/0.278s/2.652s
+Errors: None
+Seed retrieval (rank | parent | chunk | vector rank/similarity | lexical rank/score | RRF score):
+  1 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#0 | None/None | 1/1.7 | None
+  2 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#10 | None/None | 2/1.6 | None
+  3 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#2 | None/None | 3/1.3000001 | None
+  4 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#3 | None/None | 4/1.3000001 | None
+  5 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#6 | None/None | 5/1.3000001 | None
+Parent allocation (rank | ID | reserved/allocated proxy tokens | included/excluded chars):
+  1 | dsid_e54ef48bae78474684a957cf613d47d5 | 6000/3329 | 12894/0
+Excluded source spans: 0
+Generated answer (verbatim):
+1. **Disable it through the control plane first:** set perf-canary to disabled for the affected region. Confirm it has refreshed its config (for example, logs or a metric show `targets=0` or `disabled=true`), then verify inference-endpoint QPS falls to about zero and metrics stop changing except for heartbeat/health. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+2. **If full disable is unavailable,** empty the region’s model allowlist or set its QPS cap to zero, and confirm the request loop stops. **If the config plane is unavailable or the service is misbehaving,** scale the Deployment to zero with `kubectl scale deployment/perf-canary --replicas=0`, verify endpoint QPS drops, and note why the last resort was needed in the incident thread. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+3. **If the disable is due to privacy or safety concerns,** open at least a Sev2 incident and notify Security & Compliance. If it is due to overhead, capture GPU utilization and canary QPS before and after disabling. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+Monitor the **Grafana “Perf Canary – Per Model”** dashboard for p95, tokens/sec, and performance breakdowns, and the **capacity/overhead dashboard** for GPU utilization and canary QPS counters. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+-- hybrid_rrf --
+Answer grade: PASS; notes: Answers the requested points with source support.
+Document recall: 1.000; unique parents: 1; context proxy tokens: 3329
+Fact coverage: 5/5; passage coverage: 2/2
+Fact anchors: Primary dashboards:=yes; Capacity/overhead=yes; ### D1. Preferred=yes; ### D2. Secondary=yes; ### D3. Last resort=yes
+Passage windows: Primary dashboards:=100%; ## Procedure D=100%
+Citation validity: valid; cited IDs: dsid_e54ef48bae78474684a957cf613d47d5
+API response ID/status/incomplete reason: resp_031678ee44427de5016b07c4208fd087d28ffb5d7d523a932b/completed/None
+Tokens input/cached/output/reasoning/total: 2968/2965/329/0/3297
+Overall latency: 3.269s; API latency: 2.9399001999991015s
+Stage latency embedding/retrieval/generation: 0.018s/0.311s/2.940s
+Errors: None
+Seed retrieval (rank | parent | chunk | vector rank/similarity | lexical rank/score | RRF score):
+  1 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#0 | 3/0.6506924657775535 | 1/1.7 | 0.032266458495966696
+  2 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#2 | 1/0.7195631171054048 | 3/1.3000001 | 0.032266458495966696
+  3 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#10 | 7/0.6346109348999339 | 2/1.6 | 0.031054405392392875
+  4 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#11 | 2/0.6751124456457838 | 7/1.1 | 0.031054405392392875
+  5 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#3 | 8/0.6309576474478665 | 4/1.3000001 | 0.030330882352941176
+Parent allocation (rank | ID | reserved/allocated proxy tokens | included/excluded chars):
+  1 | dsid_e54ef48bae78474684a957cf613d47d5 | 6000/3329 | 12894/0
+Excluded source spans: 0
+Generated answer (verbatim):
+1. **Disable it through the control plane first:** set perf-canary’s enablement to disabled for the affected region. Confirm it refreshes the config (for example, logs or a metric show `targets=0` or `disabled=true`), then verify inference-endpoint QPS drops to about zero and metrics stop changing apart from heartbeat/health. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+2. **If full disable is unavailable:** set that region’s model allowlist to empty or its QPS cap to zero, then confirm the request loop stops. If the config plane is unavailable or the service is misbehaving, scale the Deployment to zero with `kubectl scale deployment/perf-canary --replicas=0`; verify endpoint QPS counters drop and explain in the incident thread why this last resort was needed. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+3. **Monitor the “Perf Canary – Per Model” Grafana dashboard** for latency (including p95), tokens/sec, and breakdowns, and the **Capacity/overhead dashboard** for GPU utilization and canary QPS counters. Also verify the affected region’s endpoint QPS is near zero. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+If the disable is due to privacy or safety concerns, open a Sev2 incident at minimum and notify Security & Compliance. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+============================================================================================
+Q3 (original): We are onboarding an enterprise customer who requires cross-account GPU bursting and third-party vendor integration. What technical, security, billing, and operational requirements must be addressed before production deployment?
+Expected parent IDs (evaluation only): dsid_229dd48e9b1d466a81ebaffe3ec84469, dsid_aeb0022d62bc43beb6549ba92e5655eb
+Reference facts (evaluation only): technical; security; billing; operational requirements
+-- v4_vector --
+Answer grade: PASS; notes: Answers the requested points with source support.
+Document recall: 1.000; unique parents: 5; context proxy tokens: None
+Fact coverage: 6/6; passage coverage: 3/3
+Fact anchors: Availability SLO: 99.8%=yes; Cost safety cap:=yes; Preflight checks (automated):=yes; Vendor SOC2 Type II=yes; Integration Validation Matrix=yes; Rollback Procedure (abbreviated)=yes
+Passage windows: SLO contract (high level):=100%; Security Artifacts (deliverables)=100%; Rollback Procedure (abbreviated)=100%
+Citation validity: valid; cited IDs: dsid_229dd48e9b1d466a81ebaffe3ec84469, dsid_59179a57baf141d2a6aeff99369764be, dsid_8af01878fb504132b36f129953e25dd9, dsid_aeb0022d62bc43beb6549ba92e5655eb
+API response ID/status/incomplete reason: resp_0367685fa8b86085016b07c43e881487d281f72d60852e1d88/completed/None
+Tokens input/cached/output/reasoning/total: 10703/0/1565/0/12268
+Overall latency: 11.423s; API latency: 11.399359500035644s
+Stage latency embedding/retrieval/generation: 0.011s/0.013s/11.399s
+Errors: None
+Retrieved whole documents (rank | ID | similarity):
+  1 | dsid_229dd48e9b1d466a81ebaffe3ec84469 | 0.589769
+  2 | dsid_aeb0022d62bc43beb6549ba92e5655eb | 0.564142
+  3 | dsid_59179a57baf141d2a6aeff99369764be | 0.546893
+  4 | dsid_8af01878fb504132b36f129953e25dd9 | 0.487255
+  5 | dsid_9a072ce6e9294cf78751b25353b86b4f | 0.485154
+Excluded source spans: 0
+Generated answer (verbatim):
+Before production, treat this as two coordinated workstreams—cross-account burst enrollment and vendor integration—with a shared staged rollout and operational signoff.
+
+### Technical and rollout requirements
+- **Burst enrollment:** Enroll the borrower through the `redwood-gpu-burst-enroll` IaC module. Complete preflight checks: clean Terraform plan, successful lender-side `AssumeRole` test, borrower-to-lender egress probe under 200 ms, configured cost cap and billing contact, and 100-request smoke test validating end-to-end prefix caching and KV fill. Then run a 7-day canary at 1% of production traffic or up to 5% of a small lender pool; promote only if there are no SLO violations and cost deltas stay within ±15% of forecast. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- **Vendor integration:** Agree the integration pattern and scope, validate the required interfaces and data flows, and test SSO/SCIM, networking, KMS, and event ingestion as applicable. Establish telemetry and run a staging dry-run with scaled synthetic traffic before cutover. For third-party model adapters, also test health, capabilities, inference correctness, telemetry delivery, performance at target sequence lengths, fidelity, and billing. [dsid_aeb0022d62bc43beb6549ba92e5655eb] [dsid_8af01878fb504132b36f129953e25dd9]
+- **Canary and promotion:** Use a documented canary with defined telemetry and rollback thresholds. Adapter-backed variants should start at 1%; they must not exceed 5% production traffic unless p90 latency is within 2× the advertised capacity hint and fidelity delta is within configured tolerance. [dsid_8af01878fb504132b36f129953e25dd9]
+- **Capacity and network readiness:** Forecast lender capacity; place a soft cap on new canaries if spare GPUs fall below 25. Check NAT capacity, connection tracking, SNAT ports, egress latency, and egress costs. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+
+### Security requirements
+- Confirm the customer contract permits vendor access and data handling, approved data classification, and the intended access scope. Complete legal/procurement signoff and security evidence review before technical engagement. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- Collect and verify required vendor evidence: SOC 2 or equivalent, signed DPA, recent penetration-test report or accepted alternative, network/data-flow diagrams, access list with scopes and TTLs, and KMS evidence. If SOC 2 is unavailable, the playbook allows an equivalent attestation or a documented compensating-control plan with Security risk acceptance. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- Use a minimally scoped borrower IAM role trusted only by the lender control-plane principal; test role assumption. For adapters, prefer mTLS in Dedicated/Private deployments; enforce token rotation policy for hosted connectors and provide audit logs. Do not route PII to external-hosted adapters in Private mode without explicit contract. [dsid_229dd48e9b1d466a81ebaffe3ec84469] [dsid_8af01878fb504132b36f129953e25dd9]
+- Validate residency, encryption, audit logging, and key ownership for the chosen deployment. The discovery notes describe customer-managed KMS and keeping KV cache within the customer VPC as Private-deployment options, but these should be confirmed for the selected design. [dsid_59179a57baf141d2a6aeff99369764be]
+
+### Billing and SLO guardrails
+- Set a borrower daily burst spend limit and emergency hard-stop setting; the router must stop new bursts at the cap plus the specified 10% buffer. CI must fail if the Terraform plan omits `cost_cap`. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- Define cost attribution and reconciliation: retain per-request cost logs, test billing ingestion and calculations, and establish how disputes and adjustments will be handled. The burst runbook calls for invoice adjustments within 3 business days when misattribution is confirmed. [dsid_229dd48e9b1d466a81ebaffe3ec84469] [dsid_8af01878fb504132b36f129953e25dd9]
+- Agree and monitor the applicable SLOs. The burst contract specifies 99.8% request success over 30 days, burst P95 no more than 1.5× local-pool P95, and lender reservation of at least 20% for local commitments (burst saturation no more than 80%). Vendor integration requires cost telemetry and defined cutover thresholds; adapter variants need measured latency and fidelity gates. [dsid_229dd48e9b1d466a81ebaffe3ec84469] [dsid_aeb0022d62bc43beb6549ba92e5655eb] [dsid_8af01878fb504132b36f129953e25dd9]
+- Ensure telemetry supports verification: burst request outcomes, latency, spend enforcement, and pool saturation; vendor metrics, traces, structured logs, and cost signals; adapter per-request token counts, latency, success/error class, and trace propagation. [dsid_229dd48e9b1d466a81ebaffe3ec84469] [dsid_aeb0022d62bc43beb6549ba92e5655eb] [dsid_8af01878fb504132b36f129953e25dd9]
+
+### Operational readiness
+- Assign owners and escalation contacts across platform, GPU capacity, networking, finance, Security, onboarding, and the vendor. Attach dashboards, alerts, runbooks, and test artifacts to the rollout. [dsid_229dd48e9b1d466a81ebaffe3ec84469] [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- Define rollback triggers and actions before canary. The vendor cutover playbook specifies rollback for sustained error rate above 2% or latency above 2× baseline for 10 minutes, or evidence of data leakage/unauthorized access; burst routing or allocator changes require a staged rollout, mandatory canary, and a signed plan by the GPU-fleet owner. [dsid_aeb0022d62bc43beb6549ba92e5655eb] [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- Prepare responders for burst denial/AssumeRole failures, NAT exhaustion, and billing disputes, and for vendor routing rollback, smoke tests, and focused security audit. [dsid_229dd48e9b1d466a81ebaffe3ec84469] [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- Do not promote until required CI gates pass, canary results meet the agreed criteria, and rollback ownership and customer communications are ready. [dsid_229dd48e9b1d466a81ebaffe3ec84469] [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+
+-- v8_vector --
+Answer grade: PASS; notes: Answers the requested points with source support.
+Document recall: 1.000; unique parents: 4; context proxy tokens: 5977
+Fact coverage: 6/6; passage coverage: 3/3
+Fact anchors: Availability SLO: 99.8%=yes; Cost safety cap:=yes; Preflight checks (automated):=yes; Vendor SOC2 Type II=yes; Integration Validation Matrix=yes; Rollback Procedure (abbreviated)=yes
+Passage windows: SLO contract (high level):=100%; Security Artifacts (deliverables)=100%; Rollback Procedure (abbreviated)=100%
+Citation validity: valid; cited IDs: dsid_229dd48e9b1d466a81ebaffe3ec84469, dsid_8af01878fb504132b36f129953e25dd9, dsid_aeb0022d62bc43beb6549ba92e5655eb, dsid_e3f4e99bbafe437a93ebfba0c789d9fe
+API response ID/status/incomplete reason: resp_005b942f04b2a9c3016b07c44a5abc87d2a50e9a7e70fbcd12/completed/None
+Tokens input/cached/output/reasoning/total: 5123/0/1398/0/6521
+Overall latency: 12.002s; API latency: 11.605530899949372s
+Stage latency embedding/retrieval/generation: 0.012s/0.384s/11.606s
+Errors: None
+Seed retrieval (rank | parent | chunk | vector rank/similarity | lexical rank/score | RRF score):
+  1 | dsid_229dd48e9b1d466a81ebaffe3ec84469 | dsid_229dd48e9b1d466a81ebaffe3ec84469#0 | 1/0.6179846752891149 | None/None | None
+  2 | dsid_8af01878fb504132b36f129953e25dd9 | dsid_8af01878fb504132b36f129953e25dd9#15 | 2/0.590072596664871 | None/None | None
+  3 | dsid_aeb0022d62bc43beb6549ba92e5655eb | dsid_aeb0022d62bc43beb6549ba92e5655eb#0 | 3/0.5890138639195127 | None/None | None
+  4 | dsid_229dd48e9b1d466a81ebaffe3ec84469 | dsid_229dd48e9b1d466a81ebaffe3ec84469#13 | 4/0.5818299900394694 | None/None | None
+  5 | dsid_e3f4e99bbafe437a93ebfba0c789d9fe | dsid_e3f4e99bbafe437a93ebfba0c789d9fe#15 | 5/0.5805194281912531 | None/None | None
+Parent allocation (rank | ID | reserved/allocated proxy tokens | included/excluded chars):
+  1 | dsid_229dd48e9b1d466a81ebaffe3ec84469 | 1500/1617 | 6147/3514
+  2 | dsid_8af01878fb504132b36f129953e25dd9 | 1500/1501 | 4806/5909
+  3 | dsid_aeb0022d62bc43beb6549ba92e5655eb | 1500/1597 | 6440/2976
+  4 | dsid_e3f4e99bbafe437a93ebfba0c789d9fe | 1500/1262 | 4972/12346
+Excluded source spans: 5
+  dsid_229dd48e9b1d466a81ebaffe3ec84469 3708:7222 context_token_budget proxy_tokens=860
+  dsid_8af01878fb504132b36f129953e25dd9 0:5909 context_token_budget proxy_tokens=1743
+  dsid_aeb0022d62bc43beb6549ba92e5655eb 6440:9416 context_token_budget proxy_tokens=810
+  dsid_e3f4e99bbafe437a93ebfba0c789d9fe 0:8287 context_token_budget proxy_tokens=2082
+  dsid_e3f4e99bbafe437a93ebfba0c789d9fe 13259:17318 context_token_budget proxy_tokens=1116
+Generated answer (verbatim):
+Before production, address the following:
+
+### Cross-account GPU bursting
+- **Enroll through the IaC module and CI gate.** Pin and review the module version; provide the borrower account ID, daily spend limit, emergency hard-stop setting, minimal lender-scoped IAM role, and network manifest covering allowed egress CIDRs, NAT, and a verification probe. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- **Pass preflight checks:** clean Terraform plan with no drift; successful lender-harness role assumption; borrower-to-lender control-plane probe under 200 ms; configured cost cap and billing contact; and 100 synthetic requests validating end-to-end prefix caching and KV fill. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- **Run a 7-day canary** at 1% of production traffic or an equivalent synthetic schedule. Document the canary plan and telemetry thresholds, attach dashboards and alerts to the CI run, and update the runbook with owners and play IDs before promotion. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- **Verify the burst SLO contract:** 99.8% request success over a rolling 30 days; burst-request P95 no more than 1.5× local-pool P95 for the same model class; borrower daily spend cap enforced with a hard stop at the cap plus 10% buffer; and at least 20% of lender capacity reserved for local commitments, with burst saturation capped at 80%. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- **Set up monitoring and response:** trace-based request success, trace-store latency, cost-exporter/billing-allocator spend enforcement, and allocator saturation telemetry need owners and alerts. Minor violations trigger a 30% burst throttle for 30 minutes and borrower notification; more than three violations in seven days escalate and may temporarily ban non-critical bursts. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+
+### Third-party vendor integration and security
+- **Complete pre-engagement gates:** confirm contract scope, access and data-handling terms, SLAs, and data classification; collect primary and backup contacts and share the RACI; obtain vendor access-request details including IP ranges, hostnames, credentials, expected egress, and data types; complete applicable security artifacts and document Legal/Procurement signoff. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- **Validate each integration and the network path.** Test the applicable SSO/role mapping, SCIM provisioning and de-provisioning, peering/routes/firewall and egress, KMS rotation and encrypt/decrypt, or event replay and retry behavior. For a model adapter, also validate health, capabilities, inference correctness, telemetry, performance, fidelity, and billing ingestion. [dsid_aeb0022d62bc43beb6549ba92e5655eb] [dsid_8af01878fb504132b36f129953e25dd9]
+- **Define the telemetry and security evidence before rollout.** The vendor playbook calls for metrics and traces flowing to the customer’s workspace, with 95% of required ingestion metrics flowing at canary. Model-adapter CI artifacts include performance results, fidelity evaluation, telemetry verification, and a signed security checklist; adapter telemetry should be cross-validated against Redwood edge sampling, with signed metric batches required. [dsid_aeb0022d62bc43beb6549ba92e5655eb] [dsid_8af01878fb504132b36f129953e25dd9]
+
+### Billing and commercial controls
+- **Make billing guardrails testable before launch.** Set the borrower’s daily burst limit and billing contact, test that billing events are ingested and calculated correctly, and ensure the cross-account hard stop and emergency stop are understood. The vendor-integration playbook also calls for checking cost anomalies against baseline during canary and verifying billing signals after cutover. [dsid_229dd48e9b1d466a81ebaffe3ec84469] [dsid_8af01878fb504132b36f129953e25dd9] [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- **Resolve contract and data-handling terms** for the vendor integration, including applicable SLAs, liability and privacy terms, retention, subprocessors, and termination export/deletion arrangements. The supplier-risk meeting records proposed terms and commitments, but does not establish that those proposals are finalized. [dsid_aeb0022d62bc43beb6549ba92e5655eb] [dsid_e3f4e99bbafe437a93ebfba0c789d9fe]
+
+### Operational rollout and rollback
+- **Use staged rollout and defined thresholds.** For vendor cutover, the playbook recommends a 2–5% production canary held at steady state for 60–120 minutes, followed by 25%/50%/100% ramps with 30–60 minute steadiness windows. Monitor latency, errors, cost anomalies, and telemetry; its default customer-specific latency target is 300 ms and its canary error target is below 1%. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- **Prepare rollback and ownership:** document the route rollback or vendor-egress blocking steps, smoke tests, incident and security-audit actions, escalation contacts, and runbook ownership. The vendor playbook’s immediate rollback triggers include sustained error rate above 2% for 10 minutes, P95 latency above 2× baseline for 10 minutes, or suspected data leakage or unauthorized access. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- **Verify post-cutover stability** through diagnostics at 24 hours, 72 hours, and day 14, including billing, latency, errors, telemetry coverage, and closure of temporary access. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+
+The supplied documents do not specify a single combined acceptance checklist or how to reconcile different canary scopes across the burst and vendor-integration playbooks; those should be agreed and recorded for this deployment. [dsid_229dd48e9b1d466a81ebaffe3ec84469] [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+
+-- lexical --
+Answer grade: PASS; notes: Answers the requested points with source support.
+Document recall: 1.000; unique parents: 2; context proxy tokens: 4767
+Fact coverage: 6/6; passage coverage: 3/3
+Fact anchors: Availability SLO: 99.8%=yes; Cost safety cap:=yes; Preflight checks (automated):=yes; Vendor SOC2 Type II=yes; Integration Validation Matrix=yes; Rollback Procedure (abbreviated)=yes
+Passage windows: SLO contract (high level):=100%; Security Artifacts (deliverables)=100%; Rollback Procedure (abbreviated)=100%
+Citation validity: valid; cited IDs: dsid_229dd48e9b1d466a81ebaffe3ec84469, dsid_aeb0022d62bc43beb6549ba92e5655eb
+API response ID/status/incomplete reason: resp_03d64ef7c9c8be54016b07c427478887d2991cce4c2d0094a9/completed/None
+Tokens input/cached/output/reasoning/total: 4405/0/1676/0/6081
+Overall latency: 11.629s; API latency: 11.234852700028569s
+Stage latency embedding/retrieval/generation: 0.000s/0.394s/11.235s
+Errors: None
+Seed retrieval (rank | parent | chunk | vector rank/similarity | lexical rank/score | RRF score):
+  1 | dsid_229dd48e9b1d466a81ebaffe3ec84469 | dsid_229dd48e9b1d466a81ebaffe3ec84469#0 | None/None | 1/2.9 | None
+  2 | dsid_aeb0022d62bc43beb6549ba92e5655eb | dsid_aeb0022d62bc43beb6549ba92e5655eb#0 | None/None | 2/2.9 | None
+  3 | dsid_aeb0022d62bc43beb6549ba92e5655eb | dsid_aeb0022d62bc43beb6549ba92e5655eb#2 | None/None | 3/2.1000001 | None
+  4 | dsid_229dd48e9b1d466a81ebaffe3ec84469 | dsid_229dd48e9b1d466a81ebaffe3ec84469#1 | None/None | 4/1.7 | None
+  5 | dsid_229dd48e9b1d466a81ebaffe3ec84469 | dsid_229dd48e9b1d466a81ebaffe3ec84469#3 | None/None | 5/1.7 | None
+Parent allocation (rank | ID | reserved/allocated proxy tokens | included/excluded chars):
+  1 | dsid_229dd48e9b1d466a81ebaffe3ec84469 | 3000/2397 | 9661/0
+  2 | dsid_aeb0022d62bc43beb6549ba92e5655eb | 3000/2370 | 9416/0
+Excluded source spans: 0
+Generated answer (verbatim):
+Before production, treat this as **two coordinated workstreams**: enroll and validate the borrower for cross-account GPU bursting, and complete the vendor onboarding and integration gates. [dsid_229dd48e9b1d466a81ebaffe3ec84469] [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+
+### Technical and rollout requirements
+- **GPU burst enrollment:** Use the `redwood-gpu-burst-enroll` Terraform module, with the borrower account ID, daily spend limit, emergency hard-stop setting, scoped IAM role, and network-check manifest covering allowed egress CIDRs, NAT configuration, and a verification probe. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- **Burst preflight CI gate:** Require a clean Terraform plan with no drift; successful lender-harness AssumeRole test; borrower-to-lender egress probe under 200 ms; configured cost cap and billing-family contact; and a 100-request synthetic smoke test validating prefix caching and KV fill. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- **Burst canary and promotion:** Run a 7-day canary at 1% of production traffic or up to 5% of a small lender pool. Monitor p95 latency, errors, billing deltas, and KV cache misses; require no SLO violations and cost deltas within ±15% of forecast before CI promotion. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- **Vendor integration validation:** Complete the applicable SSO, SCIM, networking, KMS, and webhook tests. For example, validate auth and role mapping, user provisioning and de-provisioning, network routes and data path, key rotation and encrypt/decrypt, and event acceptance and retry behavior. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- **Vendor cutover:** Dry-run in staging and capture a 24-hour telemetry baseline; then begin with 2–5% of production traffic, hold steady for 60–120 minutes, and ramp through 25%, 50%, and 100% with 30–60-minute steady-state windows. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- **Change control:** Burst routing or allocator-policy changes require a staged rollout, mandatory canary, and signed plan from the GPU-fleet owner. Changes to default priority buckets also require a migration runbook and pre-approved data backfill. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+
+### Security and access
+- Confirm the vendor contract authorizes the access scope and data handling, approve the data classification, complete legal/procurement signoff, and collect vendor contacts and escalation details before technical work begins. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- Obtain and verify required vendor evidence: SOC 2 or equivalent, signed DPA, recent pen-test report or self-attestation, network diagram, scoped access list with TTLs and approvals, and KMS integration evidence. If SOC 2 is unavailable, the playbook allows an equivalent attestation or a documented compensating-control plan accepted by Security. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- Keep burst IAM narrowly scoped: the borrower role should trust only the lender control-plane principal and use the specified limited permissions. Verify trust policy and role state during preflight. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- For vendor access, record credentials, service accounts, scope, TTL, and approvals; use the required access-review and temporary-credential revocation steps after cutover. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+
+### Billing, capacity, and service guardrails
+- Set a daily burst spend cap for the borrower; the router must hard-stop at the cap plus a 10% buffer. Ensure the CI plan includes the cost-cap variable, since a missing cap must fail the pipeline. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- Preserve the burst SLO contract: 99.8% request success over a rolling 30 days; burst-request P95 latency no more than 1.5× local-pool P95 for the same model class; at least 20% lender capacity reserved for local commits; and no more than 80% burst saturation. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- Define cost responsibility for vendor traffic contractually, enable cost guardrails, and communicate projected overages. Escalate to Finance if projected vendor-traffic burn exceeds 15% of baseline. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- Monitor burst cost attribution and billing deltas during canary; the burst canary must stay within ±15% of forecast. For vendor cutover, monitor token-consumption/cost anomalies against the playbook’s +15% baseline threshold. [dsid_229dd48e9b1d466a81ebaffe3ec84469] [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- Include the lender capacity forecast and guardrails in planning: a pool with fewer than 25 spare GPUs triggers a 48-hour soft cap on new canaries; an expected burst-revenue increase above 20% month over month calls for a capacity-planning sync. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+
+### Observability, operations, and rollback readiness
+- Agree on telemetry before cutover. The vendor integration requires metrics for ingest rate, request latency, error rate, cache hit ratio, and token consumption; sampled end-to-end traces with correlation IDs; structured request logs; alerting; and daily cost telemetry. The customer-facing target is 95% of required ingestion metrics flowing at canary. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- Monitor burst-router success and latency, allocator pool saturation, and cost enforcement using their designated telemetry sources and owners. Attach dashboards and alerts to the CI run, and commit the Terraform plan summary, smoke logs, and canary dashboard link with IaC changes. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- Establish rollback actions and owners before deployment. For vendor cutover, rollback is triggered by sustained error rate above 2% for 10 minutes, latency above 2× baseline for 10 minutes, or evidence of leakage or unauthorized access; the procedure includes reverting routing, verifying with smoke tests, and a focused security audit. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- Prepare operational escalation paths: burst issues page GPU-fleet on-call or Eng Platform as appropriate, with the burst incident channel and its 15-minute acknowledgement, 1-hour mitigation-plan, and 4-hour customer-update timeline. Vendor issues use the onboarding, SRE, and Security escalation path; notify executives if customer impact exceeds 2 hours or an SLA credit is likely. [dsid_229dd48e9b1d466a81ebaffe3ec84469] [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- Before promotion, pin and review the IaC version, document canary duration and thresholds, update the runbook and ownership, and attach observability dashboards and alerts. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+
+-- hybrid_rrf --
+Answer grade: PASS; notes: Answers the requested points with source support.
+Document recall: 1.000; unique parents: 3; context proxy tokens: 5888
+Fact coverage: 6/6; passage coverage: 3/3
+Fact anchors: Availability SLO: 99.8%=yes; Cost safety cap:=yes; Preflight checks (automated):=yes; Vendor SOC2 Type II=yes; Integration Validation Matrix=yes; Rollback Procedure (abbreviated)=yes
+Passage windows: SLO contract (high level):=100%; Security Artifacts (deliverables)=100%; Rollback Procedure (abbreviated)=100%
+Citation validity: valid; cited IDs: dsid_229dd48e9b1d466a81ebaffe3ec84469, dsid_8af01878fb504132b36f129953e25dd9, dsid_aeb0022d62bc43beb6549ba92e5655eb
+API response ID/status/incomplete reason: resp_0a8e7a97fbd0c69d016b07c433059087d2ae8b01daa0479b93/completed/None
+Tokens input/cached/output/reasoning/total: 5014/0/1714/0/6728
+Overall latency: 11.987s; API latency: 11.47500430000946s
+Stage latency embedding/retrieval/generation: 0.011s/0.500s/11.475s
+Errors: None
+Seed retrieval (rank | parent | chunk | vector rank/similarity | lexical rank/score | RRF score):
+  1 | dsid_229dd48e9b1d466a81ebaffe3ec84469 | dsid_229dd48e9b1d466a81ebaffe3ec84469#0 | 1/0.6179846752891149 | 1/2.9 | 0.03278688524590164
+  2 | dsid_aeb0022d62bc43beb6549ba92e5655eb | dsid_aeb0022d62bc43beb6549ba92e5655eb#0 | 3/0.5890138639195127 | 2/2.9 | 0.03200204813108039
+  3 | dsid_aeb0022d62bc43beb6549ba92e5655eb | dsid_aeb0022d62bc43beb6549ba92e5655eb#2 | 9/0.5660694758809237 | 3/2.1000001 | 0.03036576949620428
+  4 | dsid_aeb0022d62bc43beb6549ba92e5655eb | dsid_aeb0022d62bc43beb6549ba92e5655eb#1 | 6/0.5711718712840234 | 7/1.6 | 0.03007688828584351
+  5 | dsid_8af01878fb504132b36f129953e25dd9 | dsid_8af01878fb504132b36f129953e25dd9#15 | 2/0.590072596664871 | None/None | 0.016129032258064516
+Parent allocation (rank | ID | reserved/allocated proxy tokens | included/excluded chars):
+  1 | dsid_229dd48e9b1d466a81ebaffe3ec84469 | 2000/2110 | 8597/1064
+  2 | dsid_aeb0022d62bc43beb6549ba92e5655eb | 2000/2107 | 8342/1074
+  3 | dsid_8af01878fb504132b36f129953e25dd9 | 2000/1671 | 5429/5286
+Excluded source spans: 3
+  dsid_229dd48e9b1d466a81ebaffe3ec84469 8597:9661 context_token_budget proxy_tokens=327
+  dsid_aeb0022d62bc43beb6549ba92e5655eb 8342:9416 context_token_budget proxy_tokens=300
+  dsid_8af01878fb504132b36f129953e25dd9 0:5286 context_token_budget proxy_tokens=1573
+Generated answer (verbatim):
+Before production, treat this as **two coordinated onboarding tracks**—cross-account GPU bursting and the vendor integration—and gate launch on both tracks’ checks passing. The documents do not specify a single combined process, so align their respective requirements rather than assuming one substitutes for the other. [dsid_229dd48e9b1d466a81ebaffe3ec84469] [dsid_aeb0022d62bc43beb6549ba92e5655eb] [dsid_8af01878fb504132b36f129953e25dd9]
+
+### Technical and rollout requirements
+
+- **Enroll the borrower through the cross-account IaC module and CI pipeline.** Pin and review the Terraform module; require a clean plan with no drift, a `cost_cap` variable, successful lender-side AssumeRole testing, and a borrower-to-lender control-plane egress probe below 200 ms. Confirm network checks, allowed egress CIDRs, NAT configuration, and the verification probe. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- **Validate the vendor integration in staging.** Test the relevant interfaces—such as SSO/SCIM, peering and firewall routes, KMS, or event ingestion—and verify the documented pass criteria. Run scaled-down synthetic traffic and capture a telemetry baseline before cutover. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- **Run the required canaries.** For bursting, use a 7-day canary at 1% of production traffic or synthetic schedules using up to 5% of a small lender pool; require no SLO violations and cost deltas within ±15% of forecast. For the vendor integration, begin with 2–5% of production traffic, hold 60–120 minutes at steady state, then ramp through 25%, 50%, and 100% with 30–60 minute steady windows. The adapter playbook additionally calls for a 1% traffic canary before full launch. [dsid_229dd48e9b1d466a81ebaffe3ec84469] [dsid_aeb0022d62bc43beb6549ba92e5655eb] [dsid_8af01878fb504132b36f129953e25dd9]
+- **Verify performance and telemetry.** The burst path targets 99.8% request success over a rolling 30 days, burst P95 latency no more than 1.5× the local-pool P95 for the same model class, and lender-pool burst saturation no greater than 80%, while reserving at least 20% for local commits. Monitor burst latency, errors, billing deltas, and KV-cache miss rate. For vendor onboarding, check the customer-specific latency target (default 300 ms P95), error rate below 1% P95, and cost anomalies below +15% of baseline; validate required metrics, traces, logs, and telemetry flow. [dsid_229dd48e9b1d466a81ebaffe3ec84469] [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- **If using a third-party model adapter, apply its additional gates.** Test health, capabilities, inference correctness, telemetry, performance at target token lengths, fidelity, and billing. Do not allow an adapter above 5% production traffic unless its P90 latency is within 2× its advertised capacity-hint P90 and its measured fidelity delta is within configured tolerance. Commit the performance CSV, fidelity report, telemetry verification JSON, and signed security checklist. [dsid_8af01878fb504132b36f129953e25dd9]
+
+### Security and access requirements
+
+- **Complete vendor pre-engagement checks:** confirm the contract authorizes vendor access and covers data handling and SLAs; approve the data classification; collect vendor contacts and escalation details; and require an access-request ticket with IP ranges, hostnames, keys or certificates, expected egress, and data types. Complete applicable vendor attestation, DPA, penetration-test evidence or self-attestation, and Legal/Procurement signoff before technical work. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- **Limit and audit access.** For bursting, use the minimal lender-scoped trust policy and permissions described in the enrollment document. For vendor access, maintain an approved access list with credential scope, TTL, and approval stamps; use least privilege, and complete the post-cutover access review and revoke temporary access. [dsid_229dd48e9b1d466a81ebaffe3ec84469] [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- **Enforce data residency and authentication constraints for adapters.** Private-mode deployments must not send PII to externally hosted adapters without explicit contract. mTLS is preferred for Dedicated/Private; hosted connectors may use OAuth2 short-lived tokens, rotated every 24 hours by default in production. Require pullable or streamed audit logs for model calls, configuration changes, and health changes. [dsid_8af01878fb504132b36f129953e25dd9]
+
+### Billing and cost controls
+
+- Set a borrower **daily burst spend cap**, billing-family contact, and emergency hard-stop configuration. The cross-account router must hard-stop at the cap plus a 10% buffer. Validate cost attribution and billing events during testing; the vendor/adapter track also requires cost telemetry and billing validation. [dsid_229dd48e9b1d466a81ebaffe3ec84469] [dsid_aeb0022d62bc43beb6549ba92e5655eb] [dsid_8af01878fb504132b36f129953e25dd9]
+- Monitor burst spend and vendor token consumption/cost anomalies during canary and stabilization. Preserve per-request burst cost-attribution logs and allocator audit logs so disputes can be investigated and corrected; the burst runbook calls for a credit or invoice adjustment within three business days when reconciliation requires it. [dsid_229dd48e9b1d466a81ebaffe3ec84469] [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+
+### Operational readiness and production gate
+
+- Document owners, runbooks, escalation contacts, dashboards, alerts, and canary thresholds. For burst changes, routing or allocator-policy changes require a staged rollout, mandatory canary, and signed plan from the GPU-fleet owner; priority-bucket default changes require a migration runbook and approved backfill. Commit the plan summary, smoke logs, and canary dashboard link with IaC changes. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- Define rollback and incident response before cutover. The vendor runbook requires rollback for sustained error rate above 2% P95 for 10 minutes, latency above 2× baseline for 10 minutes, or evidence of leakage or unauthorized access. The burst runbook covers AssumeRole failures, cost-cap denial, NAT saturation, and billing disputes; it identifies `gpu-fleet-oncall` for allocator/pool issues and `eng-platform` for config/CI errors, with 15-minute initial acknowledgement, a 1-hour mitigation plan, and a 4-hour customer update. [dsid_aeb0022d62bc43beb6549ba92e5655eb] [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- Complete post-cutover checks: monitor vendor stability and billing/telemetry at 24 hours, 72 hours, and day 14, and complete the specified access review. For bursting, promote only after the canary passes; promotion creates a `BurstPolicy` CR and applies final Terraform in the lending account. [dsid_aeb0022d62bc43beb6549ba92e5655eb] [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+
+============================================================================================
+D1 (original): According to the perf-canary production runbook, what GPU capacity overhead target applies, and what should engineers do if overhead is uncertain?
+Expected parent IDs (evaluation only): dsid_e54ef48bae78474684a957cf613d47d5
+Reference facts (evaluation only): target below 0.5% of GPU capacity; do not expand coverage while overhead is uncertain
+-- v4_vector --
+Answer grade: PASS; notes: Answers the requested points with source support.
+Document recall: 1.000; unique parents: 5; context proxy tokens: None
+Fact coverage: 2/2; passage coverage: 1/1
+Fact anchors: target <0.5% of GPU capacity=yes; If overhead is uncertain=yes
+Passage windows: ## Safety and guardrails=100%
+Citation validity: valid; cited IDs: dsid_e54ef48bae78474684a957cf613d47d5
+API response ID/status/incomplete reason: resp_0612494914e08c90016b07c45783e887d290262e9716811ab8/completed/None
+Tokens input/cached/output/reasoning/total: 7270/0/59/0/7329
+Overall latency: 1.316s; API latency: 1.297358300013002s
+Stage latency embedding/retrieval/generation: 0.012s/0.006s/1.297s
+Errors: None
+Retrieved whole documents (rank | ID | similarity):
+  1 | dsid_e54ef48bae78474684a957cf613d47d5 | 0.534149
+  2 | dsid_cb51d298d4ea4b5c83ea6b5d44059ec9 | 0.507205
+  3 | dsid_09bd6e397e134c0cbef9fdef8b0e3412 | 0.495904
+  4 | dsid_751e57d077c04baba172fa019c652a0f | 0.480869
+  5 | dsid_abd2b21a02fb4e798c113bfcb7dea307 | 0.477210
+Excluded source spans: 0
+Generated answer (verbatim):
+The target is to keep perf-canary below **0.5% of GPU capacity** for covered models. If overhead is uncertain, engineers should **not expand coverage**. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+-- v8_vector --
+Answer grade: PASS; notes: Answers the requested points with source support.
+Document recall: 1.000; unique parents: 4; context proxy tokens: 5960
+Fact coverage: 2/2; passage coverage: 1/1
+Fact anchors: target <0.5% of GPU capacity=yes; If overhead is uncertain=yes
+Passage windows: ## Safety and guardrails=100%
+Citation validity: valid; cited IDs: dsid_e54ef48bae78474684a957cf613d47d5
+API response ID/status/incomplete reason: resp_089737005f94f72c016b07c4590c1487d29e360c622a743c0a/completed/None
+Tokens input/cached/output/reasoning/total: 4935/0/60/0/4995
+Overall latency: 1.184s; API latency: 0.8607671000063419s
+Stage latency embedding/retrieval/generation: 0.012s/0.311s/0.861s
+Errors: None
+Seed retrieval (rank | parent | chunk | vector rank/similarity | lexical rank/score | RRF score):
+  1 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#2 | 1/0.6558417492101538 | None/None | None
+  2 | dsid_580c5bd534e24ac2a92bc6f987a8406a | dsid_580c5bd534e24ac2a92bc6f987a8406a#6 | 2/0.5550419026563324 | None/None | None
+  3 | dsid_12bc45ef239d4009b6a1acff8ac3ec38 | dsid_12bc45ef239d4009b6a1acff8ac3ec38#15 | 3/0.5377815641294987 | None/None | None
+  4 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#1 | 4/0.5347338596145008 | None/None | None
+  5 | dsid_a8378f3dd1094b0cbf9b703eba51e378 | dsid_a8378f3dd1094b0cbf9b703eba51e378#1 | 5/0.5335228721187797 | None/None | None
+Parent allocation (rank | ID | reserved/allocated proxy tokens | included/excluded chars):
+  1 | dsid_e54ef48bae78474684a957cf613d47d5 | 1500/1775 | 6972/5922
+  2 | dsid_580c5bd534e24ac2a92bc6f987a8406a | 1500/1602 | 6129/1978
+  3 | dsid_12bc45ef239d4009b6a1acff8ac3ec38 | 1500/1627 | 4614/6403
+  4 | dsid_a8378f3dd1094b0cbf9b703eba51e378 | 1500/956 | 4083/0
+Excluded source spans: 4
+  dsid_e54ef48bae78474684a957cf613d47d5 6972:12894 context_token_budget proxy_tokens=1554
+  dsid_580c5bd534e24ac2a92bc6f987a8406a 0:1478 context_token_budget proxy_tokens=382
+  dsid_580c5bd534e24ac2a92bc6f987a8406a 7607:8107 context_token_budget proxy_tokens=164
+  dsid_12bc45ef239d4009b6a1acff8ac3ec38 0:6403 context_token_budget proxy_tokens=1910
+Generated answer (verbatim):
+The target is to keep perf-canary below **0.5% of GPU capacity** for covered models. If overhead is uncertain, engineers should **not expand model coverage**. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+-- lexical --
+Answer grade: PASS; notes: Answers the requested points with source support.
+Document recall: 1.000; unique parents: 1; context proxy tokens: 3329
+Fact coverage: 2/2; passage coverage: 1/1
+Fact anchors: target <0.5% of GPU capacity=yes; If overhead is uncertain=yes
+Passage windows: ## Safety and guardrails=100%
+Citation validity: valid; cited IDs: dsid_e54ef48bae78474684a957cf613d47d5
+API response ID/status/incomplete reason: resp_05f7cf460511e18b016b07c45a272487d2a391e0e362e214c4/completed/None
+Tokens input/cached/output/reasoning/total: 2965/0/60/0/3025
+Overall latency: 0.998s; API latency: 0.7800324000418186s
+Stage latency embedding/retrieval/generation: 0.000s/0.218s/0.780s
+Errors: None
+Seed retrieval (rank | parent | chunk | vector rank/similarity | lexical rank/score | RRF score):
+  1 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#2 | None/None | 1/1.7 | None
+  2 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#10 | None/None | 2/1.3000001 | None
+  3 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#0 | None/None | 3/1.2 | None
+  4 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#3 | None/None | 4/1.2 | None
+  5 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#6 | None/None | 5/1.1 | None
+Parent allocation (rank | ID | reserved/allocated proxy tokens | included/excluded chars):
+  1 | dsid_e54ef48bae78474684a957cf613d47d5 | 6000/3329 | 12894/0
+Excluded source spans: 0
+Generated answer (verbatim):
+The target is to keep perf-canary below **0.5% of GPU capacity** for covered models. If overhead is uncertain, engineers should **not expand model coverage**. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+-- hybrid_rrf --
+Answer grade: PASS; notes: Answers the requested points with source support.
+Document recall: 1.000; unique parents: 3; context proxy tokens: 6000
+Fact coverage: 2/2; passage coverage: 1/1
+Fact anchors: target <0.5% of GPU capacity=yes; If overhead is uncertain=yes
+Passage windows: ## Safety and guardrails=100%
+Citation validity: valid; cited IDs: dsid_e54ef48bae78474684a957cf613d47d5
+API response ID/status/incomplete reason: resp_0a54f381585322d1016b07c4565e3887d2b5b02f0f1e42fd74/completed/None
+Tokens input/cached/output/reasoning/total: 5385/0/60/0/5445
+Overall latency: 1.457s; API latency: 1.0299616000265814s
+Stage latency embedding/retrieval/generation: 0.010s/0.417s/1.030s
+Errors: None
+Seed retrieval (rank | parent | chunk | vector rank/similarity | lexical rank/score | RRF score):
+  1 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#2 | 1/0.6558417492101538 | 1/1.7 | 0.03278688524590164
+  2 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#1 | 4/0.5347338596145008 | 9/0.90000004 | 0.030117753623188408
+  3 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#0 | 12/0.5126804694318248 | 3/1.2 | 0.02976190476190476
+  4 | dsid_8b406e14d75a4226a86b67ae5994511a | dsid_8b406e14d75a4226a86b67ae5994511a#7 | 6/0.5291775465011597 | 15/0.8 | 0.028484848484848488
+  5 | dsid_580c5bd534e24ac2a92bc6f987a8406a | dsid_580c5bd534e24ac2a92bc6f987a8406a#6 | 2/0.5550419026563324 | None/None | 0.016129032258064516
+Parent allocation (rank | ID | reserved/allocated proxy tokens | included/excluded chars):
+  1 | dsid_e54ef48bae78474684a957cf613d47d5 | 2000/2115 | 8325/4569
+  2 | dsid_8b406e14d75a4226a86b67ae5994511a | 2000/2113 | 7699/3564
+  3 | dsid_580c5bd534e24ac2a92bc6f987a8406a | 2000/1772 | 6859/1248
+Excluded source spans: 5
+  dsid_e54ef48bae78474684a957cf613d47d5 8325:12894 context_token_budget proxy_tokens=1214
+  dsid_8b406e14d75a4226a86b67ae5994511a 0:734 context_token_budget proxy_tokens=213
+  dsid_8b406e14d75a4226a86b67ae5994511a 8433:11263 context_token_budget proxy_tokens=772
+  dsid_580c5bd534e24ac2a92bc6f987a8406a 0:748 context_token_budget proxy_tokens=212
+  dsid_580c5bd534e24ac2a92bc6f987a8406a 7607:8107 context_token_budget proxy_tokens=164
+Generated answer (verbatim):
+The target is to keep perf-canary below **0.5% of GPU capacity** for covered models. If overhead is uncertain, engineers should **not expand model coverage**. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+============================================================================================
+D2 (original): During a perf-canary new-region rollout or major upgrade, what is the sequence for enabling warning and paging alerts, including the waiting period and approvals?
+Expected parent IDs (evaluation only): dsid_e54ef48bae78474684a957cf613d47d5
+Reference facts (evaluation only): deploy with alerts disabled; validate metrics and overhead; enable warning alerts; run 3-7 days and tune thresholds; enable paging after SRE/runtime sign-off
+-- v4_vector --
+Answer grade: PASS; notes: Answers the requested points with source support.
+Document recall: 1.000; unique parents: 5; context proxy tokens: None
+Fact coverage: 5/5; passage coverage: 1/1
+Fact anchors: Deploy/upgrade **with alerts disabled**=yes; Validate metrics emission and overhead=yes; Enable **warning** alerts=yes; Run 3=yes; Enable **paging** only after SRE/runtime sign-off=yes
+Passage windows: ## Standard rollout sequence=100%
+Citation validity: valid; cited IDs: dsid_e54ef48bae78474684a957cf613d47d5
+API response ID/status/incomplete reason: resp_078491bc27589966016b07c45af39c87d2b7926cda26c10c6e/completed/None
+Tokens input/cached/output/reasoning/total: 8447/0/149/0/8596
+Overall latency: 1.934s; API latency: 1.9172788000432774s
+Stage latency embedding/retrieval/generation: 0.010s/0.007s/1.917s
+Errors: None
+Retrieved whole documents (rank | ID | similarity):
+  1 | dsid_e54ef48bae78474684a957cf613d47d5 | 0.533679
+  2 | dsid_cb51d298d4ea4b5c83ea6b5d44059ec9 | 0.481254
+  3 | dsid_9176c95ed91945db99211f421abd7f5f | 0.417521
+  4 | dsid_fe07ec3d8dde49efae487e6fadc66a77 | 0.407986
+  5 | dsid_85d11cb09ddb42469479b2dae5c30ff6 | 0.399868
+Excluded source spans: 0
+Generated answer (verbatim):
+For a new region or major upgrade, deploy first with alerts disabled and metrics only, then validate metrics emission and overhead. Enable warning alerts after validation, and monitor for 3–7 days while tuning thresholds as needed. Enable paging only after SRE/runtime sign-off for the top models; do not enable paging on the same day a new region is added. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+Before rollout, confirm warning alerts are enabled first and paging is held until calibration and sign-off. The runbook does not specify a separate approval process for warning alerts. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+-- v8_vector --
+Answer grade: PASS; notes: Answers the requested points with source support.
+Document recall: 1.000; unique parents: 1; context proxy tokens: 3329
+Fact coverage: 5/5; passage coverage: 1/1
+Fact anchors: Deploy/upgrade **with alerts disabled**=yes; Validate metrics emission and overhead=yes; Enable **warning** alerts=yes; Run 3=yes; Enable **paging** only after SRE/runtime sign-off=yes
+Passage windows: ## Standard rollout sequence=100%
+Citation validity: valid; cited IDs: dsid_e54ef48bae78474684a957cf613d47d5
+API response ID/status/incomplete reason: resp_0575f837292ce2d0016b07c45d0dc487d283decf81d62b3787/completed/None
+Tokens input/cached/output/reasoning/total: 2968/0/84/0/3052
+Overall latency: 1.306s; API latency: 1.15867169998819s
+Stage latency embedding/retrieval/generation: 0.010s/0.137s/1.159s
+Errors: None
+Seed retrieval (rank | parent | chunk | vector rank/similarity | lexical rank/score | RRF score):
+  1 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#3 | 1/0.6701977646115107 | None/None | None
+  2 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#18 | 2/0.620820962141696 | None/None | None
+  3 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#16 | 3/0.612952732267814 | None/None | None
+  4 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#7 | 4/0.6043063041981288 | None/None | None
+  5 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#9 | 5/0.5880310430489727 | None/None | None
+Parent allocation (rank | ID | reserved/allocated proxy tokens | included/excluded chars):
+  1 | dsid_e54ef48bae78474684a957cf613d47d5 | 6000/3329 | 12894/0
+Excluded source spans: 0
+Generated answer (verbatim):
+Deploy or upgrade with alerts disabled and validate metrics emission and overhead first. Then enable warning alerts and run for 3–7 days, tuning thresholds if needed. Enable paging only after SRE/runtime sign-off for the top models; do not enable paging on the same day a new region is added. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+-- lexical --
+Answer grade: PASS; notes: Answers the requested points with source support.
+Document recall: 1.000; unique parents: 1; context proxy tokens: 3329
+Fact coverage: 5/5; passage coverage: 1/1
+Fact anchors: Deploy/upgrade **with alerts disabled**=yes; Validate metrics emission and overhead=yes; Enable **warning** alerts=yes; Run 3=yes; Enable **paging** only after SRE/runtime sign-off=yes
+Passage windows: ## Standard rollout sequence=100%
+Citation validity: valid; cited IDs: dsid_e54ef48bae78474684a957cf613d47d5
+API response ID/status/incomplete reason: resp_02bc8520aedb589f016b07c45e758887d2853da14e913e296b/completed/None
+Tokens input/cached/output/reasoning/total: 2968/2965/86/0/3054
+Overall latency: 1.498s; API latency: 1.2706968000275083s
+Stage latency embedding/retrieval/generation: 0.000s/0.228s/1.271s
+Errors: None
+Seed retrieval (rank | parent | chunk | vector rank/similarity | lexical rank/score | RRF score):
+  1 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#5 | None/None | 1/2.9 | None
+  2 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#3 | None/None | 2/2.3 | None
+  3 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#8 | None/None | 3/1.8000001 | None
+  4 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#4 | None/None | 4/1.7 | None
+  5 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#7 | None/None | 5/1.7 | None
+Parent allocation (rank | ID | reserved/allocated proxy tokens | included/excluded chars):
+  1 | dsid_e54ef48bae78474684a957cf613d47d5 | 6000/3329 | 12894/0
+Excluded source spans: 0
+Generated answer (verbatim):
+Deploy or upgrade with alerts disabled, then validate metrics emission and overhead. Enable warning alerts next, and run for **3–7 days**, tuning thresholds if needed. Enable paging only after **SRE/runtime sign-off for top models**; do not enable paging on the same day a new region is added. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+-- hybrid_rrf --
+Answer grade: PASS; notes: Answers the requested points with source support.
+Document recall: 1.000; unique parents: 1; context proxy tokens: 3329
+Fact coverage: 5/5; passage coverage: 1/1
+Fact anchors: Deploy/upgrade **with alerts disabled**=yes; Validate metrics emission and overhead=yes; Enable **warning** alerts=yes; Run 3=yes; Enable **paging** only after SRE/runtime sign-off=yes
+Passage windows: ## Standard rollout sequence=100%
+Citation validity: valid; cited IDs: dsid_e54ef48bae78474684a957cf613d47d5
+API response ID/status/incomplete reason: resp_08cc81366d4b0fc4016b07c460014887d2b11d86d099b448a8/completed/None
+Tokens input/cached/output/reasoning/total: 2968/2965/88/0/3056
+Overall latency: 1.602s; API latency: 1.3110328000038862s
+Stage latency embedding/retrieval/generation: 0.013s/0.278s/1.311s
+Errors: None
+Seed retrieval (rank | parent | chunk | vector rank/similarity | lexical rank/score | RRF score):
+  1 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#3 | 1/0.6701977646115107 | 2/2.3 | 0.03252247488101534
+  2 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#7 | 4/0.6043063041981288 | 5/1.7 | 0.031009615384615385
+  3 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#9 | 5/0.5880310430489727 | 6/1.7 | 0.030536130536130537
+  4 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#8 | 9/0.5522631077609604 | 3/1.8000001 | 0.03036576949620428
+  5 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#10 | 6/0.582371165469746 | 8/1.5 | 0.029857397504456328
+Parent allocation (rank | ID | reserved/allocated proxy tokens | included/excluded chars):
+  1 | dsid_e54ef48bae78474684a957cf613d47d5 | 6000/3329 | 12894/0
+Excluded source spans: 0
+Generated answer (verbatim):
+Deploy or upgrade with alerts disabled first, then validate metrics emission and overhead. Next, enable warning alerts and run for **3–7 days**, tuning thresholds if needed. Enable paging only after **SRE/runtime sign-off** for the top models; don’t enable paging on the same day as adding a new region. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+============================================================================================
+D3 (original): When a borrower disputes a cross-account GPU burst invoice, which logs should operators use and what is the deadline for a credit or invoice adjustment?
+Expected parent IDs (evaluation only): dsid_229dd48e9b1d466a81ebaffe3ec84469
+Reference facts (evaluation only): cost-exporter per-request attribution logs; allocator-audit allocation replay; adjust within 3 business days and notify finance and borrower owner
+-- v4_vector --
+Answer grade: PASS; notes: Answers the requested points with source support.
+Document recall: 1.000; unique parents: 5; context proxy tokens: None
+Fact coverage: 3/3; passage coverage: 1/1
+Fact anchors: per-request cost attribution logs (cost-exporter)=yes; allocator-audit logs=yes; within 3 business days=yes
+Passage windows: Billing reconciliation disputes:=100%
+Citation validity: valid; cited IDs: dsid_229dd48e9b1d466a81ebaffe3ec84469
+API response ID/status/incomplete reason: resp_0d06100d9b04c499016b07c466656087d2bd538a285b2a8fa0/completed/None
+Tokens input/cached/output/reasoning/total: 8466/0/104/0/8570
+Overall latency: 1.497s; API latency: 1.4785906999604777s
+Stage latency embedding/retrieval/generation: 0.011s/0.007s/1.479s
+Errors: None
+Retrieved whole documents (rank | ID | similarity):
+  1 | dsid_229dd48e9b1d466a81ebaffe3ec84469 | 0.521433
+  2 | dsid_e6e15740b81b46e2914866dbb1ba54e4 | 0.443667
+  3 | dsid_2e21c59d90c04b3ba90f45e31ddce23f | 0.440877
+  4 | dsid_d93aed75845e4a0b8126a80d8a7a5a41 | 0.436813
+  5 | dsid_d8f5bd16d3ea4c4aad47bfd12d0cbfc3 | 0.425985
+Excluded source spans: 0
+Generated answer (verbatim):
+Operators should pull the per-request cost attribution logs from **cost-exporter**. If the dispute is caused by metered misattribution, they should replay allocations from the **allocator-audit logs**. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+
+The credit or invoice adjustment should be applied within **3 business days**. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+
+-- v8_vector --
+Answer grade: PASS; notes: Answers the requested points with source support.
+Document recall: 1.000; unique parents: 2; context proxy tokens: 4223
+Fact coverage: 3/3; passage coverage: 1/1
+Fact anchors: per-request cost attribution logs (cost-exporter)=yes; allocator-audit logs=yes; within 3 business days=yes
+Passage windows: Billing reconciliation disputes:=100%
+Citation validity: valid; cited IDs: dsid_229dd48e9b1d466a81ebaffe3ec84469
+API response ID/status/incomplete reason: resp_07f9997115511ecb016b07c4618aa087d2839b6a389d2da6ba/completed/None
+Tokens input/cached/output/reasoning/total: 3913/0/101/0/4014
+Overall latency: 1.672s; API latency: 1.474670400028117s
+Stage latency embedding/retrieval/generation: 0.011s/0.186s/1.475s
+Errors: None
+Seed retrieval (rank | parent | chunk | vector rank/similarity | lexical rank/score | RRF score):
+  1 | dsid_229dd48e9b1d466a81ebaffe3ec84469 | dsid_229dd48e9b1d466a81ebaffe3ec84469#8 | 1/0.6583176066496841 | None/None | None
+  2 | dsid_229dd48e9b1d466a81ebaffe3ec84469 | dsid_229dd48e9b1d466a81ebaffe3ec84469#3 | 2/0.5746987119496647 | None/None | None
+  3 | dsid_229dd48e9b1d466a81ebaffe3ec84469 | dsid_229dd48e9b1d466a81ebaffe3ec84469#7 | 3/0.5726784381057693 | None/None | None
+  4 | dsid_229dd48e9b1d466a81ebaffe3ec84469 | dsid_229dd48e9b1d466a81ebaffe3ec84469#13 | 4/0.5701099294358544 | None/None | None
+  5 | dsid_e6e15740b81b46e2914866dbb1ba54e4 | dsid_e6e15740b81b46e2914866dbb1ba54e4#9 | 5/0.5687826532851078 | None/None | None
+Parent allocation (rank | ID | reserved/allocated proxy tokens | included/excluded chars):
+  1 | dsid_229dd48e9b1d466a81ebaffe3ec84469 | 3000/2397 | 9661/0
+  2 | dsid_e6e15740b81b46e2914866dbb1ba54e4 | 3000/1826 | 7945/0
+Excluded source spans: 0
+Generated answer (verbatim):
+Operators should pull the per-request cost attribution logs from `cost-exporter`; if the issue is metered misattribution, they should replay allocations from the `allocator-audit` logs. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+
+A credit or invoice adjustment should be made within **3 business days**. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+
+-- lexical --
+Answer grade: PASS; notes: Answers the requested points with source support.
+Document recall: 1.000; unique parents: 2; context proxy tokens: 5802
+Fact coverage: 3/3; passage coverage: 1/1
+Fact anchors: per-request cost attribution logs (cost-exporter)=yes; allocator-audit logs=yes; within 3 business days=yes
+Passage windows: Billing reconciliation disputes:=100%
+Citation validity: valid; cited IDs: dsid_229dd48e9b1d466a81ebaffe3ec84469
+API response ID/status/incomplete reason: resp_0772d737a3f7ceb2016b07c463564c87d2b36d6cb9b821106e/completed/None
+Tokens input/cached/output/reasoning/total: 5238/0/89/0/5327
+Overall latency: 1.868s; API latency: 1.5599125999724492s
+Stage latency embedding/retrieval/generation: 0.000s/0.308s/1.560s
+Errors: None
+Seed retrieval (rank | parent | chunk | vector rank/similarity | lexical rank/score | RRF score):
+  1 | dsid_229dd48e9b1d466a81ebaffe3ec84469 | dsid_229dd48e9b1d466a81ebaffe3ec84469#0 | None/None | 1/2.6000001 | None
+  2 | dsid_229dd48e9b1d466a81ebaffe3ec84469 | dsid_229dd48e9b1d466a81ebaffe3ec84469#3 | None/None | 2/2.0 | None
+  3 | dsid_229dd48e9b1d466a81ebaffe3ec84469 | dsid_229dd48e9b1d466a81ebaffe3ec84469#1 | None/None | 3/1.9 | None
+  4 | dsid_229dd48e9b1d466a81ebaffe3ec84469 | dsid_229dd48e9b1d466a81ebaffe3ec84469#8 | None/None | 4/1.7 | None
+  5 | dsid_c52c609c0cdf4211a7e8c57bb1da72e4 | dsid_c52c609c0cdf4211a7e8c57bb1da72e4#10 | None/None | 5/1.4 | None
+Parent allocation (rank | ID | reserved/allocated proxy tokens | included/excluded chars):
+  1 | dsid_229dd48e9b1d466a81ebaffe3ec84469 | 3000/2397 | 9661/0
+  2 | dsid_c52c609c0cdf4211a7e8c57bb1da72e4 | 3000/3405 | 14816/0
+Excluded source spans: 0
+Generated answer (verbatim):
+Operators should pull the per-request cost attribution logs from **cost-exporter**; if the dispute is caused by metered misattribution, they should replay allocations from the **allocator-audit logs**. A credit or invoice adjustment should be applied within **3 business days**, with Finance and the borrower owner notified. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+
+-- hybrid_rrf --
+Answer grade: PASS; notes: Answers the requested points with source support.
+Document recall: 1.000; unique parents: 1; context proxy tokens: 2397
+Fact coverage: 3/3; passage coverage: 1/1
+Fact anchors: per-request cost attribution logs (cost-exporter)=yes; allocator-audit logs=yes; within 3 business days=yes
+Passage windows: Billing reconciliation disputes:=100%
+Citation validity: valid; cited IDs: dsid_229dd48e9b1d466a81ebaffe3ec84469
+API response ID/status/incomplete reason: resp_08cc8cdec6e63dd8016b07c4652e8487d28d9d865726610ebe/completed/None
+Tokens input/cached/output/reasoning/total: 2236/0/95/0/2331
+Overall latency: 1.457s; API latency: 1.1856680000200868s
+Stage latency embedding/retrieval/generation: 0.011s/0.260s/1.186s
+Errors: None
+Seed retrieval (rank | parent | chunk | vector rank/similarity | lexical rank/score | RRF score):
+  1 | dsid_229dd48e9b1d466a81ebaffe3ec84469 | dsid_229dd48e9b1d466a81ebaffe3ec84469#3 | 2/0.5746987119496647 | 2/2.0 | 0.03225806451612903
+  2 | dsid_229dd48e9b1d466a81ebaffe3ec84469 | dsid_229dd48e9b1d466a81ebaffe3ec84469#8 | 1/0.6583176066496841 | 4/1.7 | 0.032018442622950824
+  3 | dsid_229dd48e9b1d466a81ebaffe3ec84469 | dsid_229dd48e9b1d466a81ebaffe3ec84469#0 | 6/0.5547295478147548 | 1/2.6000001 | 0.031544957774465976
+  4 | dsid_229dd48e9b1d466a81ebaffe3ec84469 | dsid_229dd48e9b1d466a81ebaffe3ec84469#7 | 3/0.5726784381057693 | 8/1.3000001 | 0.03057889822595705
+  5 | dsid_229dd48e9b1d466a81ebaffe3ec84469 | dsid_229dd48e9b1d466a81ebaffe3ec84469#1 | 13/0.5156362634138747 | 3/1.9 | 0.029571646010002173
+Parent allocation (rank | ID | reserved/allocated proxy tokens | included/excluded chars):
+  1 | dsid_229dd48e9b1d466a81ebaffe3ec84469 | 6000/2397 | 9661/0
+Excluded source spans: 0
+Generated answer (verbatim):
+Operators should pull per-request cost attribution logs from cost-exporter; if the issue is metered misattribution, they should replay allocations from allocator-audit logs. [dsid_229dd48e9b1d466a81ebaffe3ec84469] Any credit or invoice adjustment should be made within 3 business days. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+
+============================================================================================
+D4 (original): Which vendor security artifacts must be delivered for enterprise onboarding, and how recent must the penetration test be?
+Expected parent IDs (evaluation only): dsid_aeb0022d62bc43beb6549ba92e5655eb
+Reference facts (evaluation only): SOC2 Type II or equivalent attestation; executed DPA; penetration-test report or summary from last 12 months, or self-attestation
+-- v4_vector --
+Answer grade: PASS; notes: Answers the requested points with source support.
+Document recall: 1.000; unique parents: 5; context proxy tokens: None
+Fact coverage: 3/3; passage coverage: 1/1
+Fact anchors: Vendor SOC2 Type II=yes; Data processing agreement (DPA)=yes; Pen test report or summary (last 12 months)=yes
+Passage windows: Security Artifacts (deliverables)=100%
+Citation validity: valid; cited IDs: dsid_aeb0022d62bc43beb6549ba92e5655eb
+API response ID/status/incomplete reason: resp_031301740a9e2270016b07c46af67c87d2956a9d81713d419d/completed/None
+Tokens input/cached/output/reasoning/total: 9786/0/127/0/9913
+Overall latency: 1.715s; API latency: 1.6975042999838479s
+Stage latency embedding/retrieval/generation: 0.008s/0.010s/1.698s
+Errors: None
+Retrieved whole documents (rank | ID | similarity):
+  1 | dsid_aeb0022d62bc43beb6549ba92e5655eb | 0.633959
+  2 | dsid_05855e8a896247bc9e18ad4750314f61 | 0.494612
+  3 | dsid_310423d75c6544cd8b97ae9cb831125c | 0.486200
+  4 | dsid_e3f4e99bbafe437a93ebfba0c789d9fe | 0.485836
+  5 | dsid_a2c76135832743c9b592893c8b1ddf9d | 0.454450
+Excluded source spans: 0
+Generated answer (verbatim):
+Required vendor security artifacts include a SOC 2 Type II report or equivalent attestation (if applicable), an executed DPA, and a penetration-test report or summary—or vendor self-attestation. The security gate also requires a network diagram, an access list with credential scope and TTL, and KMS integration proof with a sample encrypt/decrypt workflow. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+
+The penetration test must be from the last 12 months. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+
+-- v8_vector --
+Answer grade: PARTIAL; notes: Gives the SOC 2, DPA, and penetration-test items, but omits network diagram, scoped access list, and KMS proof also required by the source security gate.
+Document recall: 1.000; unique parents: 1; context proxy tokens: 2370
+Fact coverage: 3/3; passage coverage: 1/1
+Fact anchors: Vendor SOC2 Type II=yes; Data processing agreement (DPA)=yes; Pen test report or summary (last 12 months)=yes
+Passage windows: Security Artifacts (deliverables)=100%
+Citation validity: valid; cited IDs: dsid_aeb0022d62bc43beb6549ba92e5655eb
+API response ID/status/incomplete reason: resp_0f5ab6551638a2bf016b07c46ccc2487d2a1b300f5a8f77ba1/completed/None
+Tokens input/cached/output/reasoning/total: 2227/2224/78/0/2305
+Overall latency: 1.482s; API latency: 1.362203299999237s
+Stage latency embedding/retrieval/generation: 0.009s/0.110s/1.362s
+Errors: None
+Seed retrieval (rank | parent | chunk | vector rank/similarity | lexical rank/score | RRF score):
+  1 | dsid_aeb0022d62bc43beb6549ba92e5655eb | dsid_aeb0022d62bc43beb6549ba92e5655eb#1 | 1/0.6825940202120543 | None/None | None
+  2 | dsid_aeb0022d62bc43beb6549ba92e5655eb | dsid_aeb0022d62bc43beb6549ba92e5655eb#0 | 2/0.6181218851732095 | None/None | None
+  3 | dsid_aeb0022d62bc43beb6549ba92e5655eb | dsid_aeb0022d62bc43beb6549ba92e5655eb#5 | 3/0.596183800924791 | None/None | None
+  4 | dsid_aeb0022d62bc43beb6549ba92e5655eb | dsid_aeb0022d62bc43beb6549ba92e5655eb#13 | 4/0.5925308465957642 | None/None | None
+  5 | dsid_aeb0022d62bc43beb6549ba92e5655eb | dsid_aeb0022d62bc43beb6549ba92e5655eb#4 | 5/0.5906279927117839 | None/None | None
+Parent allocation (rank | ID | reserved/allocated proxy tokens | included/excluded chars):
+  1 | dsid_aeb0022d62bc43beb6549ba92e5655eb | 6000/2370 | 9416/0
+Excluded source spans: 0
+Generated answer (verbatim):
+The vendor must provide a SOC 2 Type II report or equivalent attestation (if applicable), an executed DPA with required clauses, and a penetration-test report or summary—or a vendor self-attestation. The penetration test must be from the last 12 months. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+
+-- lexical --
+Answer grade: PARTIAL; notes: Gives the SOC 2, DPA, and penetration-test items, but omits network diagram, scoped access list, and KMS proof also required by the source security gate.
+Document recall: 1.000; unique parents: 1; context proxy tokens: 2370
+Fact coverage: 3/3; passage coverage: 1/1
+Fact anchors: Vendor SOC2 Type II=yes; Data processing agreement (DPA)=yes; Pen test report or summary (last 12 months)=yes
+Passage windows: Security Artifacts (deliverables)=100%
+Citation validity: valid; cited IDs: dsid_aeb0022d62bc43beb6549ba92e5655eb
+API response ID/status/incomplete reason: resp_0823b07955c0563f016b07c4680d2487d29f24cc7111c7dac3/completed/None
+Tokens input/cached/output/reasoning/total: 2227/0/78/0/2305
+Overall latency: 1.381s; API latency: 1.2099675999488682s
+Stage latency embedding/retrieval/generation: 0.000s/0.171s/1.210s
+Errors: None
+Seed retrieval (rank | parent | chunk | vector rank/similarity | lexical rank/score | RRF score):
+  1 | dsid_aeb0022d62bc43beb6549ba92e5655eb | dsid_aeb0022d62bc43beb6549ba92e5655eb#0 | None/None | 1/1.4 | None
+  2 | dsid_aeb0022d62bc43beb6549ba92e5655eb | dsid_aeb0022d62bc43beb6549ba92e5655eb#2 | None/None | 2/1.3000001 | None
+  3 | dsid_aeb0022d62bc43beb6549ba92e5655eb | dsid_aeb0022d62bc43beb6549ba92e5655eb#5 | None/None | 3/1.3000001 | None
+  4 | dsid_aeb0022d62bc43beb6549ba92e5655eb | dsid_aeb0022d62bc43beb6549ba92e5655eb#4 | None/None | 4/1.2 | None
+  5 | dsid_aeb0022d62bc43beb6549ba92e5655eb | dsid_aeb0022d62bc43beb6549ba92e5655eb#1 | None/None | 5/1.1 | None
+Parent allocation (rank | ID | reserved/allocated proxy tokens | included/excluded chars):
+  1 | dsid_aeb0022d62bc43beb6549ba92e5655eb | 6000/2370 | 9416/0
+Excluded source spans: 0
+Generated answer (verbatim):
+Required vendor security artifacts are a SOC 2 Type II report or equivalent attestation (if applicable), an executed DPA with required clauses, and a penetration-test report or summary—or vendor self-attestation. The penetration test must be from the last 12 months. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+
+-- hybrid_rrf --
+Answer grade: PARTIAL; notes: Gives the SOC 2, DPA, and penetration-test items, but omits network diagram, scoped access list, and KMS proof also required by the source security gate.
+Document recall: 1.000; unique parents: 1; context proxy tokens: 2370
+Fact coverage: 3/3; passage coverage: 1/1
+Fact anchors: Vendor SOC2 Type II=yes; Data processing agreement (DPA)=yes; Pen test report or summary (last 12 months)=yes
+Passage windows: Security Artifacts (deliverables)=100%
+Citation validity: valid; cited IDs: dsid_aeb0022d62bc43beb6549ba92e5655eb
+API response ID/status/incomplete reason: resp_08c1c2458bfb8593016b07c469827887d2a7729d835659ed55/completed/None
+Tokens input/cached/output/reasoning/total: 2227/2224/79/0/2306
+Overall latency: 1.634s; API latency: 1.4076687999768183s
+Stage latency embedding/retrieval/generation: 0.010s/0.215s/1.408s
+Errors: None
+Seed retrieval (rank | parent | chunk | vector rank/similarity | lexical rank/score | RRF score):
+  1 | dsid_aeb0022d62bc43beb6549ba92e5655eb | dsid_aeb0022d62bc43beb6549ba92e5655eb#0 | 2/0.6181218851732095 | 1/1.4 | 0.03252247488101534
+  2 | dsid_aeb0022d62bc43beb6549ba92e5655eb | dsid_aeb0022d62bc43beb6549ba92e5655eb#1 | 1/0.6825940202120543 | 5/1.1 | 0.03177805800756621
+  3 | dsid_aeb0022d62bc43beb6549ba92e5655eb | dsid_aeb0022d62bc43beb6549ba92e5655eb#5 | 3/0.596183800924791 | 3/1.3000001 | 0.031746031746031744
+  4 | dsid_aeb0022d62bc43beb6549ba92e5655eb | dsid_aeb0022d62bc43beb6549ba92e5655eb#4 | 5/0.5906279927117839 | 4/1.2 | 0.031009615384615385
+  5 | dsid_aeb0022d62bc43beb6549ba92e5655eb | dsid_aeb0022d62bc43beb6549ba92e5655eb#2 | 9/0.5493604809426984 | 2/1.3000001 | 0.030621785881252923
+Parent allocation (rank | ID | reserved/allocated proxy tokens | included/excluded chars):
+  1 | dsid_aeb0022d62bc43beb6549ba92e5655eb | 6000/2370 | 9416/0
+Excluded source spans: 0
+Generated answer (verbatim):
+Required vendor security artifacts include a SOC 2 Type II report or equivalent attestation (if applicable), an executed DPA with required clauses, and a penetration-test report or summary—or vendor self-attestation. The penetration-test evidence must be from the last 12 months. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+
+============================================================================================
+D5 (original): What conditions trigger immediate rollback of a third-party vendor cutover, and which teams take the first actions?
+Expected parent IDs (evaluation only): dsid_aeb0022d62bc43beb6549ba92e5655eb
+Reference facts (evaluation only): sustained error above 2% for 10 minutes; p95 latency above 2x baseline for 10 minutes; data leakage or unauthorized access; CSM, Onboarding Eng, SRE, and Security actions
+-- v4_vector --
+Answer grade: PASS; notes: Answers the requested points with source support.
+Document recall: 1.000; unique parents: 5; context proxy tokens: None
+Fact coverage: 4/4; passage coverage: 1/1
+Fact anchors: sustained error rate > 2%=yes; latency p95 > 2x baseline=yes; evidence of data leakage or unauthorized access=yes; Security initiates a focused log and access audit=yes
+Passage windows: Rollback Procedure (abbreviated)=100%
+Citation validity: valid; cited IDs: dsid_aeb0022d62bc43beb6549ba92e5655eb
+API response ID/status/incomplete reason: resp_059e5ab3c410c382016b07c470947887d283e998ded0da0f33/completed/None
+Tokens input/cached/output/reasoning/total: 9039/0/148/0/9187
+Overall latency: 1.980s; API latency: 1.9621546000125818s
+Stage latency embedding/retrieval/generation: 0.009s/0.009s/1.962s
+Errors: None
+Retrieved whole documents (rank | ID | similarity):
+  1 | dsid_fe07ec3d8dde49efae487e6fadc66a77 | 0.428602
+  2 | dsid_0b129c86cc6240b088a137d6634eef25 | 0.410174
+  3 | dsid_229dd48e9b1d466a81ebaffe3ec84469 | 0.371235
+  4 | dsid_aeb0022d62bc43beb6549ba92e5655eb | 0.369270
+  5 | dsid_f2e7006a87f94da2830ab52e373e3f85 | 0.366097
+Excluded source spans: 0
+Generated answer (verbatim):
+Immediate rollback is triggered by any of these conditions: sustained error rate above 2% p95 for 10 consecutive minutes, latency p95 above 2× baseline for 10 consecutive minutes, or evidence of data leakage or unauthorized access. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+
+The CSM alerts stakeholders and opens an incident in the tracker. Onboarding Engineering then switches routing back to the previous integration or blocks the vendor’s egress IPs; SRE verifies the rollback and runs smoke tests. Security initiates a focused log and access audit. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+
+-- v8_vector --
+Answer grade: PASS; notes: Answers the requested points with source support.
+Document recall: 1.000; unique parents: 5; context proxy tokens: 5963
+Fact coverage: 4/4; passage coverage: 1/1
+Fact anchors: sustained error rate > 2%=yes; latency p95 > 2x baseline=yes; evidence of data leakage or unauthorized access=yes; Security initiates a focused log and access audit=yes
+Passage windows: Rollback Procedure (abbreviated)=100%
+Citation validity: valid; cited IDs: dsid_aeb0022d62bc43beb6549ba92e5655eb
+API response ID/status/incomplete reason: resp_0712a94e6d14e5fc016b07c472ee1087d290a4eb432cbe4898/completed/None
+Tokens input/cached/output/reasoning/total: 5535/0/144/0/5679
+Overall latency: 2.162s; API latency: 1.8115962999872863s
+Stage latency embedding/retrieval/generation: 0.012s/0.339s/1.812s
+Errors: None
+Seed retrieval (rank | parent | chunk | vector rank/similarity | lexical rank/score | RRF score):
+  1 | dsid_aeb0022d62bc43beb6549ba92e5655eb | dsid_aeb0022d62bc43beb6549ba92e5655eb#7 | 1/0.5150790810585022 | None/None | None
+  2 | dsid_fe07ec3d8dde49efae487e6fadc66a77 | dsid_fe07ec3d8dde49efae487e6fadc66a77#0 | 2/0.48405054211616516 | None/None | None
+  3 | dsid_acee689605e347beb279ea050e9be1db | dsid_acee689605e347beb279ea050e9be1db#10 | 3/0.46014449237916 | None/None | None
+  4 | dsid_fef4af870c504a648ecce14b43b4bc58 | dsid_fef4af870c504a648ecce14b43b4bc58#7 | 4/0.45636123418807983 | None/None | None
+  5 | dsid_405c9c32d0f34f998276f1a84f720fd4 | dsid_405c9c32d0f34f998276f1a84f720fd4#2 | 5/0.453826877246686 | None/None | None
+Parent allocation (rank | ID | reserved/allocated proxy tokens | included/excluded chars):
+  1 | dsid_aeb0022d62bc43beb6549ba92e5655eb | 1200/1257 | 4660/4756
+  2 | dsid_fe07ec3d8dde49efae487e6fadc66a77 | 1200/753 | 3135/0
+  3 | dsid_acee689605e347beb279ea050e9be1db | 1200/1355 | 4455/2273
+  4 | dsid_fef4af870c504a648ecce14b43b4bc58 | 1200/1332 | 4673/1223
+  5 | dsid_405c9c32d0f34f998276f1a84f720fd4 | 1200/1266 | 5488/603
+Excluded source spans: 5
+  dsid_aeb0022d62bc43beb6549ba92e5655eb 0:2983 context_token_budget proxy_tokens=717
+  dsid_aeb0022d62bc43beb6549ba92e5655eb 7643:9416 context_token_budget proxy_tokens=470
+  dsid_acee689605e347beb279ea050e9be1db 0:2273 context_token_budget proxy_tokens=717
+  dsid_fef4af870c504a648ecce14b43b4bc58 0:1223 context_token_budget proxy_tokens=367
+  dsid_405c9c32d0f34f998276f1a84f720fd4 5488:6091 context_token_budget proxy_tokens=186
+Generated answer (verbatim):
+Immediate rollback is triggered by any of these conditions: sustained error rate above 2% p95 for 10 consecutive minutes, latency p95 above twice baseline for 10 consecutive minutes, or evidence of data leakage or unauthorized access. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+
+First, the CSM alerts stakeholders and opens an incident. Then Onboarding Engineering switches routing back to the previous integration or blocks the vendor’s egress IPs. SRE verifies the rollback and runs smoke tests; Security starts a focused log and access audit. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+
+-- lexical --
+Answer grade: PASS; notes: Answers the requested points with source support.
+Document recall: 1.000; unique parents: 2; context proxy tokens: 5932
+Fact coverage: 4/4; passage coverage: 1/1
+Fact anchors: sustained error rate > 2%=yes; latency p95 > 2x baseline=yes; evidence of data leakage or unauthorized access=yes; Security initiates a focused log and access audit=yes
+Passage windows: Rollback Procedure (abbreviated)=100%
+Citation validity: valid; cited IDs: dsid_aeb0022d62bc43beb6549ba92e5655eb
+API response ID/status/incomplete reason: resp_03badf01732d5a2c016b07c475070887d2bfbfaff55fb2f268/completed/None
+Tokens input/cached/output/reasoning/total: 5498/0/152/0/5650
+Overall latency: 2.006s; API latency: 1.7082268000231124s
+Stage latency embedding/retrieval/generation: 0.000s/0.298s/1.708s
+Errors: None
+Seed retrieval (rank | parent | chunk | vector rank/similarity | lexical rank/score | RRF score):
+  1 | dsid_aeb0022d62bc43beb6549ba92e5655eb | dsid_aeb0022d62bc43beb6549ba92e5655eb#0 | None/None | 1/1.3000001 | None
+  2 | dsid_5094ef74d2e249919de1aa6db7c5d0e7 | dsid_5094ef74d2e249919de1aa6db7c5d0e7#20 | None/None | 2/1.2 | None
+  3 | dsid_aeb0022d62bc43beb6549ba92e5655eb | dsid_aeb0022d62bc43beb6549ba92e5655eb#7 | None/None | 3/1.2 | None
+  4 | dsid_5094ef74d2e249919de1aa6db7c5d0e7 | dsid_5094ef74d2e249919de1aa6db7c5d0e7#18 | None/None | 4/1.0 | None
+  5 | dsid_5094ef74d2e249919de1aa6db7c5d0e7 | dsid_5094ef74d2e249919de1aa6db7c5d0e7#19 | None/None | 5/1.0 | None
+Parent allocation (rank | ID | reserved/allocated proxy tokens | included/excluded chars):
+  1 | dsid_aeb0022d62bc43beb6549ba92e5655eb | 3000/2370 | 9416/0
+  2 | dsid_5094ef74d2e249919de1aa6db7c5d0e7 | 3000/3562 | 14191/2741
+Excluded source spans: 1
+  dsid_5094ef74d2e249919de1aa6db7c5d0e7 0:2741 context_token_budget proxy_tokens=725
+Generated answer (verbatim):
+Immediate rollback is triggered by any of these conditions:
+
+- Error rate above 2% p95 for 10 consecutive minutes.
+- p95 latency above twice baseline for 10 consecutive minutes.
+- Evidence of data leakage or unauthorized access. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+
+The first actions are: the CSM alerts stakeholders and opens an incident in the tracker; then Onboarding Engineering switches routing back to the previous integration or blocks the vendor’s egress IPs. SRE verifies the rollback and runs smoke tests, while Security starts a focused log and access audit. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+
+-- hybrid_rrf --
+Answer grade: PASS; notes: Answers the requested points with source support.
+Document recall: 1.000; unique parents: 4; context proxy tokens: 5943
+Fact coverage: 4/4; passage coverage: 1/1
+Fact anchors: sustained error rate > 2%=yes; latency p95 > 2x baseline=yes; evidence of data leakage or unauthorized access=yes; Security initiates a focused log and access audit=yes
+Passage windows: Rollback Procedure (abbreviated)=100%
+Citation validity: valid; cited IDs: dsid_aeb0022d62bc43beb6549ba92e5655eb
+API response ID/status/incomplete reason: resp_0780891c77f87790016b07c46ea11c87d2b53ef4213e2838b7/completed/None
+Tokens input/cached/output/reasoning/total: 5497/0/148/0/5645
+Overall latency: 2.356s; API latency: 1.9241715000243858s
+Stage latency embedding/retrieval/generation: 0.012s/0.420s/1.924s
+Errors: None
+Seed retrieval (rank | parent | chunk | vector rank/similarity | lexical rank/score | RRF score):
+  1 | dsid_aeb0022d62bc43beb6549ba92e5655eb | dsid_aeb0022d62bc43beb6549ba92e5655eb#7 | 1/0.5150790810585022 | 3/1.2 | 0.032266458495966696
+  2 | dsid_002e05d1122b4533be3ef4375b6b16ef | dsid_002e05d1122b4533be3ef4375b6b16ef#6 | 11/0.4441171884536743 | 6/0.90000004 | 0.029236022193768675
+  3 | dsid_aeb0022d62bc43beb6549ba92e5655eb | dsid_aeb0022d62bc43beb6549ba92e5655eb#0 | 18/0.42209563123609906 | 1/1.3000001 | 0.02921395544346364
+  4 | dsid_5094ef74d2e249919de1aa6db7c5d0e7 | dsid_5094ef74d2e249919de1aa6db7c5d0e7#20 | 20/0.41538945344749445 | 2/1.2 | 0.028629032258064516
+  5 | dsid_fe07ec3d8dde49efae487e6fadc66a77 | dsid_fe07ec3d8dde49efae487e6fadc66a77#0 | 2/0.48405054211616516 | None/None | 0.016129032258064516
+Parent allocation (rank | ID | reserved/allocated proxy tokens | included/excluded chars):
+  1 | dsid_aeb0022d62bc43beb6549ba92e5655eb | 1500/1937 | 7643/1773
+  2 | dsid_002e05d1122b4533be3ef4375b6b16ef | 1500/1609 | 7325/871
+  3 | dsid_5094ef74d2e249919de1aa6db7c5d0e7 | 1500/1644 | 6707/10225
+  4 | dsid_fe07ec3d8dde49efae487e6fadc66a77 | 1500/753 | 3135/0
+Excluded source spans: 3
+  dsid_aeb0022d62bc43beb6549ba92e5655eb 7643:9416 context_token_budget proxy_tokens=470
+  dsid_002e05d1122b4533be3ef4375b6b16ef 0:871 context_token_budget proxy_tokens=208
+  dsid_5094ef74d2e249919de1aa6db7c5d0e7 0:10225 context_token_budget proxy_tokens=2595
+Generated answer (verbatim):
+Immediate rollback is triggered by any of these conditions: sustained error rate above 2% p95 for 10 consecutive minutes; latency p95 above twice baseline for 10 consecutive minutes; or evidence of data leakage or unauthorized access. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+
+The CSM first alerts stakeholders and opens an incident in the tracker. Onboarding Engineering then switches routing back to the previous integration—or blocks the vendor’s egress IPs—and SRE verifies the route rollback and runs smoke tests. Security initiates a focused log and access audit. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+
+============================================================================================
+H1 (heldout): For Rivermark Finance's proposed Private deployment, what data residency, KMS, and audit-export conditions must be met?
+Expected parent IDs (evaluation only): dsid_59980f36350c4c89909a1375da7a720d
+Reference facts (evaluation only): inference stays in customer AWS VPC; customer-managed CMKs/HSM preferred; Splunk SIEM audit export with request correlation
+-- v4_vector --
+Answer grade: PASS; notes: Answers the requested points with source support.
+Document recall: 1.000; unique parents: 5; context proxy tokens: None
+Fact coverage: 3/3; passage coverage: 1/1
+Fact anchors: All inference data=yes; KMS integration mandatory=yes; Audit log export to their SIEM=yes
+Passage windows: Audit log export to their SIEM=100%
+Citation validity: valid; cited IDs: dsid_59980f36350c4c89909a1375da7a720d
+API response ID/status/incomplete reason: resp_0c87fb7735a9cc05016b07c476cfa087d2a5d0ee1deb98f1ae/completed/None
+Tokens input/cached/output/reasoning/total: 6460/0/201/0/6661
+Overall latency: 2.064s; API latency: 2.048208700027317s
+Stage latency embedding/retrieval/generation: 0.009s/0.008s/2.048s
+Errors: None
+Retrieved whole documents (rank | ID | similarity):
+  1 | dsid_59980f36350c4c89909a1375da7a720d | 0.549293
+  2 | dsid_b4f019943d6346e1a98f2856713ff60a | 0.456690
+  3 | dsid_05855e8a896247bc9e18ad4750314f61 | 0.453765
+  4 | dsid_36ffc3c8a15a4e5fa4ccebfdf00848d9 | 0.453172
+  5 | dsid_85482a6b56e747e29edb35ebec10ab67 | 0.440460
+Excluded source spans: 0
+Generated answer (verbatim):
+- **Data residency:** All inference data must remain inside Rivermark’s AWS VPC and must never traverse the public internet. [dsid_59980f36350c4c89909a1375da7a720d]
+- **KMS:** Customer-managed CMKs are mandatory, with HSM-backed keys preferred. Redwood must confirm that its private-deployment key-wrapping flow is compatible with Rivermark’s single-CMK policy and limited rotation windows. [dsid_59980f36350c4c89909a1375da7a720d]
+- **Audit export:** Audit logs must be exportable to Rivermark’s Splunk SIEM, include token-level mapping, and carry a request ID that can be joined to the customer’s records. The exact Splunk ingestion format or delivery path still needs confirmation. [dsid_59980f36350c4c89909a1375da7a720d]
+
+-- v8_vector --
+Answer grade: PASS; notes: Answers the requested points with source support.
+Document recall: 1.000; unique parents: 4; context proxy tokens: 5967
+Fact coverage: 3/3; passage coverage: 1/1
+Fact anchors: All inference data=yes; KMS integration mandatory=yes; Audit log export to their SIEM=yes
+Passage windows: Audit log export to their SIEM=100%
+Citation validity: valid; cited IDs: dsid_59980f36350c4c89909a1375da7a720d
+API response ID/status/incomplete reason: resp_0b98f83e933fce86016b07c479340887d294b90a081695f6ba/completed/None
+Tokens input/cached/output/reasoning/total: 5641/0/202/0/5843
+Overall latency: 2.337s; API latency: 1.9788115000119433s
+Stage latency embedding/retrieval/generation: 0.009s/0.348s/1.979s
+Errors: None
+Seed retrieval (rank | parent | chunk | vector rank/similarity | lexical rank/score | RRF score):
+  1 | dsid_59980f36350c4c89909a1375da7a720d | dsid_59980f36350c4c89909a1375da7a720d#0 | 1/0.6103524565696716 | None/None | None
+  2 | dsid_0000f71c55b246a198703515a05074bf | dsid_0000f71c55b246a198703515a05074bf#23 | 2/0.5556848910042719 | None/None | None
+  3 | dsid_e9c44ee08694436293ffedccf70f494f | dsid_e9c44ee08694436293ffedccf70f494f#16 | 3/0.551188588142395 | None/None | None
+  4 | dsid_b4f019943d6346e1a98f2856713ff60a | dsid_b4f019943d6346e1a98f2856713ff60a#5 | 4/0.5487335651358116 | None/None | None
+  5 | dsid_59980f36350c4c89909a1375da7a720d | dsid_59980f36350c4c89909a1375da7a720d#7 | 5/0.5368256248935694 | None/None | None
+Parent allocation (rank | ID | reserved/allocated proxy tokens | included/excluded chars):
+  1 | dsid_59980f36350c4c89909a1375da7a720d | 1500/1533 | 6202/0
+  2 | dsid_0000f71c55b246a198703515a05074bf | 1500/1895 | 7092/15603
+  3 | dsid_e9c44ee08694436293ffedccf70f494f | 1500/1574 | 6710/7751
+  4 | dsid_b4f019943d6346e1a98f2856713ff60a | 1500/965 | 3875/0
+Excluded source spans: 3
+  dsid_0000f71c55b246a198703515a05074bf 0:12420 context_token_budget proxy_tokens=3101
+  dsid_0000f71c55b246a198703515a05074bf 19217:22400 context_token_budget proxy_tokens=861
+  dsid_e9c44ee08694436293ffedccf70f494f 0:7751 context_token_budget proxy_tokens=1905
+Generated answer (verbatim):
+Rivermark’s Private deployment must meet these conditions:
+
+- **Data residency:** All inference data must remain inside Rivermark’s AWS account/VPC and must never traverse the public internet. [dsid_59980f36350c4c89909a1375da7a720d]
+- **KMS:** Customer-managed CMKs are mandatory, with HSM-backed keys preferred. The team must confirm that Rivermark’s single-CMK and limited key-rotation policy is compatible with Redwood’s session-key wrapping flow; the notes flag this as unresolved. [dsid_59980f36350c4c89909a1375da7a720d]
+- **Audit export:** Audit logs must be exportable to Rivermark’s Splunk SIEM, with token-level mapping and a request ID that can be correlated across logs. [dsid_59980f36350c4c89909a1375da7a720d]
+
+-- lexical --
+Answer grade: PASS; notes: Answers the requested points with source support.
+Document recall: 1.000; unique parents: 5; context proxy tokens: 5991
+Fact coverage: 3/3; passage coverage: 1/1
+Fact anchors: All inference data=yes; KMS integration mandatory=yes; Audit log export to their SIEM=yes
+Passage windows: Audit log export to their SIEM=100%
+Citation validity: valid; cited IDs: dsid_59980f36350c4c89909a1375da7a720d
+API response ID/status/incomplete reason: resp_0a12d426f93e2663016b07c47ba1e487d2b16a5b2ae0303713/completed/None
+Tokens input/cached/output/reasoning/total: 5281/0/209/0/5490
+Overall latency: 2.338s; API latency: 1.9083410000312142s
+Stage latency embedding/retrieval/generation: 0.000s/0.429s/1.908s
+Errors: None
+Seed retrieval (rank | parent | chunk | vector rank/similarity | lexical rank/score | RRF score):
+  1 | dsid_59980f36350c4c89909a1375da7a720d | dsid_59980f36350c4c89909a1375da7a720d#0 | None/None | 1/2.1000001 | None
+  2 | dsid_b4f019943d6346e1a98f2856713ff60a | dsid_b4f019943d6346e1a98f2856713ff60a#3 | None/None | 2/1.3000001 | None
+  3 | dsid_4d878bf31e5440e4a2acd3fc172a9760 | dsid_4d878bf31e5440e4a2acd3fc172a9760#13 | None/None | 3/1.2 | None
+  4 | dsid_85482a6b56e747e29edb35ebec10ab67 | dsid_85482a6b56e747e29edb35ebec10ab67#2 | None/None | 4/1.2 | None
+  5 | dsid_8af01878fb504132b36f129953e25dd9 | dsid_8af01878fb504132b36f129953e25dd9#9 | None/None | 5/1.2 | None
+Parent allocation (rank | ID | reserved/allocated proxy tokens | included/excluded chars):
+  1 | dsid_59980f36350c4c89909a1375da7a720d | 1200/1255 | 5015/1187
+  2 | dsid_b4f019943d6346e1a98f2856713ff60a | 1200/965 | 3875/0
+  3 | dsid_4d878bf31e5440e4a2acd3fc172a9760 | 1200/1261 | 5786/8535
+  4 | dsid_85482a6b56e747e29edb35ebec10ab67 | 1200/1247 | 4530/1227
+  5 | dsid_8af01878fb504132b36f129953e25dd9 | 1200/1263 | 3878/6837
+Excluded source spans: 6
+  dsid_59980f36350c4c89909a1375da7a720d 5015:6202 context_token_budget proxy_tokens=313
+  dsid_4d878bf31e5440e4a2acd3fc172a9760 0:7818 context_token_budget proxy_tokens=1741
+  dsid_4d878bf31e5440e4a2acd3fc172a9760 13604:14321 context_token_budget proxy_tokens=194
+  dsid_85482a6b56e747e29edb35ebec10ab67 4530:5757 context_token_budget proxy_tokens=367
+  dsid_8af01878fb504132b36f129953e25dd9 0:3730 context_token_budget proxy_tokens=1063
+  dsid_8af01878fb504132b36f129953e25dd9 7608:10715 context_token_budget proxy_tokens=961
+Generated answer (verbatim):
+For Rivermark’s proposed Private deployment:
+
+- **Data residency:** All inference data must remain inside Rivermark’s AWS account and VPC and must never traverse the public internet. [dsid_59980f36350c4c89909a1375da7a720d]
+- **KMS:** Customer-managed CMKs are mandatory, with HSM-backed keys preferred. The team must confirm that Rivermark’s required single CMK and limited rotation window are compatible with Redwood’s private-deployment key-wrapping flow. [dsid_59980f36350c4c89909a1375da7a720d]
+- **Audit export:** Audit logs must be exportable to Rivermark’s Splunk SIEM, with token-level mapping and a request ID that can be joined to correlate events. The Splunk ingestion format and delivery path still need confirmation. [dsid_59980f36350c4c89909a1375da7a720d]
+
+-- hybrid_rrf --
+Answer grade: PASS; notes: Answers the requested points with source support.
+Document recall: 1.000; unique parents: 3; context proxy tokens: 5994
+Fact coverage: 3/3; passage coverage: 1/1
+Fact anchors: All inference data=yes; KMS integration mandatory=yes; Audit log export to their SIEM=yes
+Passage windows: Audit log export to their SIEM=100%
+Citation validity: valid; cited IDs: dsid_59980f36350c4c89909a1375da7a720d
+API response ID/status/incomplete reason: resp_09f81aa119b7f669016b07c47dfe1c87d2b817e9986280940b/completed/None
+Tokens input/cached/output/reasoning/total: 5759/0/232/0/5991
+Overall latency: 2.552s; API latency: 2.1322011000011116s
+Stage latency embedding/retrieval/generation: 0.011s/0.409s/2.132s
+Errors: None
+Seed retrieval (rank | parent | chunk | vector rank/similarity | lexical rank/score | RRF score):
+  1 | dsid_59980f36350c4c89909a1375da7a720d | dsid_59980f36350c4c89909a1375da7a720d#0 | 1/0.6103524565696716 | 1/2.1000001 | 0.03278688524590164
+  2 | dsid_0000f71c55b246a198703515a05074bf | dsid_0000f71c55b246a198703515a05074bf#8 | 10/0.5072144269943237 | 11/1.1 | 0.028370221327967807
+  3 | dsid_b4f019943d6346e1a98f2856713ff60a | dsid_b4f019943d6346e1a98f2856713ff60a#2 | 8/0.5117481045873112 | 20/1.0 | 0.027205882352941177
+  4 | dsid_0000f71c55b246a198703515a05074bf | dsid_0000f71c55b246a198703515a05074bf#23 | 2/0.5556848910042719 | None/None | 0.016129032258064516
+  5 | dsid_b4f019943d6346e1a98f2856713ff60a | dsid_b4f019943d6346e1a98f2856713ff60a#3 | None/None | 2/1.3000001 | 0.016129032258064516
+Parent allocation (rank | ID | reserved/allocated proxy tokens | included/excluded chars):
+  1 | dsid_59980f36350c4c89909a1375da7a720d | 2000/1533 | 6202/0
+  2 | dsid_0000f71c55b246a198703515a05074bf | 2000/3496 | 13273/9422
+  3 | dsid_b4f019943d6346e1a98f2856713ff60a | 2000/965 | 3875/0
+Excluded source spans: 3
+  dsid_0000f71c55b246a198703515a05074bf 0:2260 context_token_budget proxy_tokens=551
+  dsid_0000f71c55b246a198703515a05074bf 9069:13048 context_token_budget proxy_tokens=1031
+  dsid_0000f71c55b246a198703515a05074bf 19217:22400 context_token_budget proxy_tokens=861
+Generated answer (verbatim):
+- **Data residency:** All inference data must remain inside Rivermark’s AWS account and VPC and must never traverse the public internet. The deployment topology and networking must preserve that boundary; whether Rivermark will accept PrivateLink or require VPC peering is still unresolved. [dsid_59980f36350c4c89909a1375da7a720d]
+- **KMS:** Customer-managed CMKs are mandatory, with HSM-backed keys preferred. Redwood must confirm its session-key wrapping flow is compatible with Rivermark’s single-CMK policy and limited rotation windows, and document any required exception or limitation. [dsid_59980f36350c4c89909a1375da7a720d]
+- **Audit export:** Logs must be exportable to Rivermark’s Splunk SIEM, with token-level mapping joinable to request IDs. The logging integration must confirm whether Splunk can ingest JSON with custom fields or whether another delivery path is needed. [dsid_59980f36350c4c89909a1375da7a720d]
+
+============================================================================================
+H2 (heldout): How does ToolCallContext keep parallel tool results in deterministic order and make retries idempotent?
+Expected parent IDs (evaluation only): dsid_a1a2c468352246528831a2934006babd
+Reference facts (evaluation only): stable injection indices; idempotency tokens across retries; request ID plus invocation ordinal by default
+-- v4_vector --
+Answer grade: PASS; notes: Answers the requested points with source support.
+Document recall: 1.000; unique parents: 5; context proxy tokens: None
+Fact coverage: 3/3; passage coverage: 1/1
+Fact anchors: injection_index=yes; idempotency_token=yes; request id + invocation ordinal=yes
+Passage windows: request id + invocation ordinal=100%
+Citation validity: valid; cited IDs: dsid_a1a2c468352246528831a2934006babd
+API response ID/status/incomplete reason: resp_0a6f594ff15bf63d016b07c486e71487d29484d49a42ee2c8a/completed/None
+Tokens input/cached/output/reasoning/total: 6067/0/132/0/6199
+Overall latency: 1.800s; API latency: 1.7830436999793164s
+Stage latency embedding/retrieval/generation: 0.009s/0.008s/1.783s
+Errors: None
+Retrieved whole documents (rank | ID | similarity):
+  1 | dsid_a1a2c468352246528831a2934006babd | 0.525023
+  2 | dsid_a1d8ea3adc68431ebd90cc40a51b5627 | 0.344369
+  3 | dsid_3ddacdd9debe42cfb510a1dd6a456486 | 0.328855
+  4 | dsid_f647b96cb995499d97dffab94e1cce16 | 0.321327
+  5 | dsid_85d11cb09ddb42469479b2dae5c30ff6 | 0.300376
+Excluded source spans: 0
+Generated answer (verbatim):
+ToolCallContext assigns tool invocations deterministic injection indices based on invocation order. Independent calls can run in parallel, while those indices preserve a stable order when results are injected into the assistant output. [dsid_a1a2c468352246528831a2934006babd]
+
+For retries, it attaches an idempotency token derived by default from the request ID and invocation ordinal. Adapters can use that token to deduplicate side effects, or override it with an explicit token when they need a sticky deduplication key. [dsid_a1a2c468352246528831a2934006babd]
+
+-- v8_vector --
+Answer grade: PASS; notes: Answers the requested points with source support.
+Document recall: 1.000; unique parents: 3; context proxy tokens: 5884
+Fact coverage: 3/3; passage coverage: 1/1
+Fact anchors: injection_index=yes; idempotency_token=yes; request id + invocation ordinal=yes
+Passage windows: request id + invocation ordinal=100%
+Citation validity: valid; cited IDs: dsid_a1a2c468352246528831a2934006babd
+API response ID/status/incomplete reason: resp_055afb752cd72659016b07c480721c87d28eb3d830332ec5f9/completed/None
+Tokens input/cached/output/reasoning/total: 5137/0/150/0/5287
+Overall latency: 2.217s; API latency: 1.9456572000053711s
+Stage latency embedding/retrieval/generation: 0.016s/0.255s/1.946s
+Errors: None
+Seed retrieval (rank | parent | chunk | vector rank/similarity | lexical rank/score | RRF score):
+  1 | dsid_a1a2c468352246528831a2934006babd | dsid_a1a2c468352246528831a2934006babd#0 | 1/0.48613417231236955 | None/None | None
+  2 | dsid_a1a2c468352246528831a2934006babd | dsid_a1a2c468352246528831a2934006babd#2 | 2/0.4799223256157451 | None/None | None
+  3 | dsid_a1a2c468352246528831a2934006babd | dsid_a1a2c468352246528831a2934006babd#1 | 3/0.4787052869796753 | None/None | None
+  4 | dsid_3ad691e18be849d897506f5276c24a75 | dsid_3ad691e18be849d897506f5276c24a75#9 | 4/0.45374599374854685 | None/None | None
+  5 | dsid_a1d8ea3adc68431ebd90cc40a51b5627 | dsid_a1d8ea3adc68431ebd90cc40a51b5627#5 | 5/0.4260823130607605 | None/None | None
+Parent allocation (rank | ID | reserved/allocated proxy tokens | included/excluded chars):
+  1 | dsid_a1a2c468352246528831a2934006babd | 2000/979 | 4082/0
+  2 | dsid_3ad691e18be849d897506f5276c24a75 | 2000/3346 | 12573/674
+  3 | dsid_a1d8ea3adc68431ebd90cc40a51b5627 | 2000/1559 | 5982/0
+Excluded source spans: 1
+  dsid_3ad691e18be849d897506f5276c24a75 12573:13247 context_token_budget proxy_tokens=207
+Generated answer (verbatim):
+`ToolCallContext` tracks each invocation’s order and provides deterministic injection indices. Independent calls can execute in parallel, while results are injected into the assistant output in a stable order. [dsid_a1a2c468352246528831a2934006babd]
+
+For retries, the runtime attaches an idempotency token. By default it is derived from the request ID and invocation ordinal, so automatic retries use a deterministic token; an adapter may override it with an explicit token for sticky deduplication. Adapters can use the token for best-effort deduplication, though support for that contract is optional. [dsid_a1a2c468352246528831a2934006babd]
+
+-- lexical --
+Answer grade: PASS; notes: Answers the requested points with source support.
+Document recall: 1.000; unique parents: 3; context proxy tokens: 5998
+Fact coverage: 3/3; passage coverage: 1/1
+Fact anchors: injection_index=yes; idempotency_token=yes; request id + invocation ordinal=yes
+Passage windows: request id + invocation ordinal=100%
+Citation validity: valid; cited IDs: dsid_a1a2c468352246528831a2934006babd
+API response ID/status/incomplete reason: resp_0189f77589a2db51016b07c482b8e087d2b5100e9b99159b6a/completed/None
+Tokens input/cached/output/reasoning/total: 5118/0/134/0/5252
+Overall latency: 2.164s; API latency: 1.8578897999832407s
+Stage latency embedding/retrieval/generation: 0.000s/0.306s/1.858s
+Errors: None
+Seed retrieval (rank | parent | chunk | vector rank/similarity | lexical rank/score | RRF score):
+  1 | dsid_a1a2c468352246528831a2934006babd | dsid_a1a2c468352246528831a2934006babd#0 | None/None | 1/2.8 | None
+  2 | dsid_a1a2c468352246528831a2934006babd | dsid_a1a2c468352246528831a2934006babd#1 | None/None | 2/1.8000001 | None
+  3 | dsid_a1a2c468352246528831a2934006babd | dsid_a1a2c468352246528831a2934006babd#2 | None/None | 3/1.8000001 | None
+  4 | dsid_fc356e32e9a64c3199be174cb91432eb | dsid_fc356e32e9a64c3199be174cb91432eb#6 | None/None | 4/1.5 | None
+  5 | dsid_3ad691e18be849d897506f5276c24a75 | dsid_3ad691e18be849d897506f5276c24a75#9 | None/None | 5/1.4 | None
+Parent allocation (rank | ID | reserved/allocated proxy tokens | included/excluded chars):
+  1 | dsid_a1a2c468352246528831a2934006babd | 2000/979 | 4082/0
+  2 | dsid_fc356e32e9a64c3199be174cb91432eb | 2000/2737 | 9967/0
+  3 | dsid_3ad691e18be849d897506f5276c24a75 | 2000/2282 | 8611/4636
+Excluded source spans: 2
+  dsid_3ad691e18be849d897506f5276c24a75 0:2039 context_token_budget proxy_tokens=553
+  dsid_3ad691e18be849d897506f5276c24a75 10650:13247 context_token_budget proxy_tokens=717
+Generated answer (verbatim):
+ToolCallContext records each tool invocation’s order and assigns a deterministic injection index. Independent calls can run in parallel, but their results are injected into the assistant output in that recorded order [dsid_a1a2c468352246528831a2934006babd].
+
+For retries, it attaches a token derived by default from the request ID and invocation ordinal, so automatic retries of the same invocation can reuse a stable deduplication key. An adapter may supply its own token; deduplication is best-effort and depends on adapter support [dsid_a1a2c468352246528831a2934006babd].
+
+-- hybrid_rrf --
+Answer grade: PASS; notes: Answers the requested points with source support.
+Document recall: 1.000; unique parents: 3; context proxy tokens: 5884
+Fact coverage: 3/3; passage coverage: 1/1
+Fact anchors: injection_index=yes; idempotency_token=yes; request id + invocation ordinal=yes
+Passage windows: request id + invocation ordinal=100%
+Citation validity: valid; cited IDs: dsid_a1a2c468352246528831a2934006babd
+API response ID/status/incomplete reason: resp_0415f820a467401c016b07c484ed1487d28d10c173b270054a/completed/None
+Tokens input/cached/output/reasoning/total: 5137/5134/145/0/5282
+Overall latency: 2.162s; API latency: 1.818864000029862s
+Stage latency embedding/retrieval/generation: 0.008s/0.335s/1.819s
+Errors: None
+Seed retrieval (rank | parent | chunk | vector rank/similarity | lexical rank/score | RRF score):
+  1 | dsid_a1a2c468352246528831a2934006babd | dsid_a1a2c468352246528831a2934006babd#0 | 1/0.48613417231236955 | 1/2.8 | 0.03278688524590164
+  2 | dsid_a1a2c468352246528831a2934006babd | dsid_a1a2c468352246528831a2934006babd#1 | 3/0.4787052869796753 | 2/1.8000001 | 0.03200204813108039
+  3 | dsid_a1a2c468352246528831a2934006babd | dsid_a1a2c468352246528831a2934006babd#2 | 2/0.4799223256157451 | 3/1.8000001 | 0.03200204813108039
+  4 | dsid_3ad691e18be849d897506f5276c24a75 | dsid_3ad691e18be849d897506f5276c24a75#9 | 4/0.45374599374854685 | 5/1.4 | 0.031009615384615385
+  5 | dsid_a1d8ea3adc68431ebd90cc40a51b5627 | dsid_a1d8ea3adc68431ebd90cc40a51b5627#5 | 5/0.4260823130607605 | 7/1.3000001 | 0.030309988518943745
+Parent allocation (rank | ID | reserved/allocated proxy tokens | included/excluded chars):
+  1 | dsid_a1a2c468352246528831a2934006babd | 2000/979 | 4082/0
+  2 | dsid_3ad691e18be849d897506f5276c24a75 | 2000/3346 | 12573/674
+  3 | dsid_a1d8ea3adc68431ebd90cc40a51b5627 | 2000/1559 | 5982/0
+Excluded source spans: 1
+  dsid_3ad691e18be849d897506f5276c24a75 12573:13247 context_token_budget proxy_tokens=207
+Generated answer (verbatim):
+ToolCallContext tracks each tool invocation’s order and assigns deterministic injection indices. Independent calls can execute in parallel, but their results are injected into the assistant output in that stable order. [dsid_a1a2c468352246528831a2934006babd]
+
+For retries, the runtime attaches an idempotency token. By default, it is derived from the request ID and invocation ordinal, so it remains stable across retries; an adapter may override it with an explicit token. Adapters can use the token for best-effort deduplication, though support for that contract is optional. [dsid_a1a2c468352246528831a2934006babd]
+
+============================================================================================
+H3 (heldout): In a Private deployment upgrade, what should an operator check when authzMapper preflight reports prefixlist-empty?
+Expected parent IDs (evaluation only): dsid_5547a7e1a4ea4bea84a40c78749d111d
+Reference facts (evaluation only): run installer upgrade preflight; provide nonempty required egress CIDR prefix list; KMS key ARN for authzMapper
+-- v4_vector --
+Answer grade: PARTIAL; notes: Correctly remediates the empty egress CIDR prefix list and reruns preflight, but omits the source requirement to supply the authzMapper KMS key ARN when enabling.
+Document recall: 1.000; unique parents: 5; context proxy tokens: None
+Fact coverage: 3/3; passage coverage: 1/1
+Fact anchors: prefixlist-empty=yes; KMS key ARN=yes; egress CIDR set=yes
+Passage windows: egress CIDR set=100%
+Citation validity: valid; cited IDs: dsid_5547a7e1a4ea4bea84a40c78749d111d
+API response ID/status/incomplete reason: resp_0f1c9c77e8a2f4ec016b07c48b467887d28a54604ae583b26e/completed/None
+Tokens input/cached/output/reasoning/total: 8018/0/75/0/8093
+Overall latency: 1.270s; API latency: 1.251945300027728s
+Stage latency embedding/retrieval/generation: 0.009s/0.009s/1.252s
+Errors: None
+Retrieved whole documents (rank | ID | similarity):
+  1 | dsid_5547a7e1a4ea4bea84a40c78749d111d | 0.327357
+  2 | dsid_5094ef74d2e249919de1aa6db7c5d0e7 | 0.326633
+  3 | dsid_002e05d1122b4533be3ef4375b6b16ef | 0.269233
+  4 | dsid_97efd1c5b1e84fccbaea4f9864ed7ace | 0.263880
+  5 | dsid_cd46e89bb40a4dd7b243aabf43c98086 | 0.262588
+Excluded source spans: 0
+Generated answer (verbatim):
+Check that the required egress CIDR set is present in the prefix-list, then rerun the installer preflight before applying Terraform. The `prefixlist-empty` failure has remediation guidance in the egress-and-peering documentation. [dsid_5547a7e1a4ea4bea84a40c78749d111d]
+
+-- v8_vector --
+Answer grade: PARTIAL; notes: Correctly remediates the empty egress CIDR prefix list and reruns preflight, but omits the source requirement to supply the authzMapper KMS key ARN when enabling.
+Document recall: 1.000; unique parents: 3; context proxy tokens: 4546
+Fact coverage: 3/3; passage coverage: 1/1
+Fact anchors: prefixlist-empty=yes; KMS key ARN=yes; egress CIDR set=yes
+Passage windows: egress CIDR set=100%
+Citation validity: valid; cited IDs: dsid_5547a7e1a4ea4bea84a40c78749d111d
+API response ID/status/incomplete reason: resp_0f1e0e2206dd45d8016b07c48cc64087d2aa7128a0fd0031f0/completed/None
+Tokens input/cached/output/reasoning/total: 4144/0/92/0/4236
+Overall latency: 1.618s; API latency: 1.3746670000255108s
+Stage latency embedding/retrieval/generation: 0.011s/0.232s/1.375s
+Errors: None
+Seed retrieval (rank | parent | chunk | vector rank/similarity | lexical rank/score | RRF score):
+  1 | dsid_5547a7e1a4ea4bea84a40c78749d111d | dsid_5547a7e1a4ea4bea84a40c78749d111d#4 | 1/0.4429355663772412 | None/None | None
+  2 | dsid_5547a7e1a4ea4bea84a40c78749d111d | dsid_5547a7e1a4ea4bea84a40c78749d111d#3 | 2/0.423028542453908 | None/None | None
+  3 | dsid_5547a7e1a4ea4bea84a40c78749d111d | dsid_5547a7e1a4ea4bea84a40c78749d111d#1 | 3/0.40959783563665497 | None/None | None
+  4 | dsid_002e05d1122b4533be3ef4375b6b16ef | dsid_002e05d1122b4533be3ef4375b6b16ef#7 | 4/0.3801364445523713 | None/None | None
+  5 | dsid_cd46e89bb40a4dd7b243aabf43c98086 | dsid_cd46e89bb40a4dd7b243aabf43c98086#10 | 5/0.362442331022941 | None/None | None
+Parent allocation (rank | ID | reserved/allocated proxy tokens | included/excluded chars):
+  1 | dsid_5547a7e1a4ea4bea84a40c78749d111d | 2000/908 | 3707/0
+  2 | dsid_002e05d1122b4533be3ef4375b6b16ef | 2000/1779 | 8196/0
+  3 | dsid_cd46e89bb40a4dd7b243aabf43c98086 | 2000/1859 | 7384/0
+Excluded source spans: 0
+Generated answer (verbatim):
+Check that the required egress CIDR set is present in the configured prefix list. The `prefixlist-empty` preflight failure means the prefix list is empty; add the required egress CIDRs, following the remediation steps in the egress-and-peering documentation, then rerun preflight before applying Terraform. [dsid_5547a7e1a4ea4bea84a40c78749d111d]
+
+-- lexical --
+Answer grade: FAIL; notes: Expected source is absent from the top-five retrieved parents; answer says the supplied documents do not explain the preflight failure.
+Document recall: 0.000; unique parents: 3; context proxy tokens: 5998
+Fact coverage: 0/3; passage coverage: 0/1
+Fact anchors: prefixlist-empty=NO; KMS key ARN=NO; egress CIDR set=NO
+Passage windows: egress CIDR set=0%
+Citation validity: valid; cited IDs: None
+API response ID/status/incomplete reason: resp_09ab033506030b08016b07c488f71c87d2ad961db53b9343a8/completed/None
+Tokens input/cached/output/reasoning/total: 5442/0/32/0/5474
+Overall latency: 1.203s; API latency: 0.8464843000401743s
+Stage latency embedding/retrieval/generation: 0.000s/0.357s/0.847s
+Errors: None
+Seed retrieval (rank | parent | chunk | vector rank/similarity | lexical rank/score | RRF score):
+  1 | dsid_5094ef74d2e249919de1aa6db7c5d0e7 | dsid_5094ef74d2e249919de1aa6db7c5d0e7#6 | None/None | 1/1.8000001 | None
+  2 | dsid_002e05d1122b4533be3ef4375b6b16ef | dsid_002e05d1122b4533be3ef4375b6b16ef#0 | None/None | 2/1.3000001 | None
+  3 | dsid_cd46e89bb40a4dd7b243aabf43c98086 | dsid_cd46e89bb40a4dd7b243aabf43c98086#0 | None/None | 3/1.3000001 | None
+  4 | dsid_5094ef74d2e249919de1aa6db7c5d0e7 | dsid_5094ef74d2e249919de1aa6db7c5d0e7#0 | None/None | 4/1.2 | None
+  5 | dsid_5094ef74d2e249919de1aa6db7c5d0e7 | dsid_5094ef74d2e249919de1aa6db7c5d0e7#19 | None/None | 5/1.1 | None
+Parent allocation (rank | ID | reserved/allocated proxy tokens | included/excluded chars):
+  1 | dsid_5094ef74d2e249919de1aa6db7c5d0e7 | 2000/2360 | 9030/7902
+  2 | dsid_002e05d1122b4533be3ef4375b6b16ef | 2000/1779 | 8196/0
+  3 | dsid_cd46e89bb40a4dd7b243aabf43c98086 | 2000/1859 | 7384/0
+Excluded source spans: 2
+  dsid_5094ef74d2e249919de1aa6db7c5d0e7 6061:11705 context_token_budget proxy_tokens=1375
+  dsid_5094ef74d2e249919de1aa6db7c5d0e7 14674:16932 context_token_budget proxy_tokens=594
+Generated answer (verbatim):
+I don’t know. The supplied documents do not explain what to check when `authzMapper` preflight reports `prefixlist-empty`.
+
+-- hybrid_rrf --
+Answer grade: PARTIAL; notes: Correctly remediates the empty egress CIDR prefix list and reruns preflight, but omits the source requirement to supply the authzMapper KMS key ARN when enabling.
+Document recall: 1.000; unique parents: 3; context proxy tokens: 5905
+Fact coverage: 3/3; passage coverage: 1/1
+Fact anchors: prefixlist-empty=yes; KMS key ARN=yes; egress CIDR set=yes
+Passage windows: egress CIDR set=100%
+Citation validity: valid; cited IDs: dsid_5547a7e1a4ea4bea84a40c78749d111d
+API response ID/status/incomplete reason: resp_05ab03484b828e23016b07c48a38a487d2a74113c9f4a332c2/completed/None
+Tokens input/cached/output/reasoning/total: 5453/0/74/0/5527
+Overall latency: 1.381s; API latency: 0.9997777999960817s
+Stage latency embedding/retrieval/generation: 0.009s/0.373s/1.000s
+Errors: None
+Seed retrieval (rank | parent | chunk | vector rank/similarity | lexical rank/score | RRF score):
+  1 | dsid_002e05d1122b4533be3ef4375b6b16ef | dsid_002e05d1122b4533be3ef4375b6b16ef#7 | 4/0.3801364445523713 | 7/1.0 | 0.03055037313432836
+  2 | dsid_5547a7e1a4ea4bea84a40c78749d111d | dsid_5547a7e1a4ea4bea84a40c78749d111d#4 | 1/0.4429355663772412 | 13/1.0 | 0.03009207275993712
+  3 | dsid_002e05d1122b4533be3ef4375b6b16ef | dsid_002e05d1122b4533be3ef4375b6b16ef#4 | 7/0.35523776945617813 | 6/1.0 | 0.03007688828584351
+  4 | dsid_5094ef74d2e249919de1aa6db7c5d0e7 | dsid_5094ef74d2e249919de1aa6db7c5d0e7#12 | 6/0.360136682962773 | 9/1.0 | 0.02964426877470356
+  5 | dsid_5094ef74d2e249919de1aa6db7c5d0e7 | dsid_5094ef74d2e249919de1aa6db7c5d0e7#22 | 8/0.3511709152256377 | 20/0.8 | 0.027205882352941177
+Parent allocation (rank | ID | reserved/allocated proxy tokens | included/excluded chars):
+  1 | dsid_002e05d1122b4533be3ef4375b6b16ef | 2000/1779 | 8196/0
+  2 | dsid_5547a7e1a4ea4bea84a40c78749d111d | 2000/908 | 3707/0
+  3 | dsid_5094ef74d2e249919de1aa6db7c5d0e7 | 2000/3218 | 12865/4067
+Excluded source spans: 1
+  dsid_5094ef74d2e249919de1aa6db7c5d0e7 0:4067 context_token_budget proxy_tokens=1065
+Generated answer (verbatim):
+Check that the control-plane egress prefix-list contains the required CIDR set, and follow the remediation steps in the private-installer documentation to add it. The preflight is designed to fail when the prefix-list is empty. [dsid_5547a7e1a4ea4bea84a40c78749d111d]
+
+============================================================================================
+H4 (heldout): What hosted latency, first-token streaming, and throughput targets did VeridianHealth set for its PoC?
+Expected parent IDs (evaluation only): dsid_6663df1540764ec6b409d936aef40c0f
+Reference facts (evaluation only): p95 <=120ms and p99 <=350ms E2E; first token under 100ms at up to 40 streams; 120 QPS peak and 60 sustained
+-- v4_vector --
+Answer grade: PASS; notes: Answers the requested points with source support.
+Document recall: 1.000; unique parents: 5; context proxy tokens: None
+Fact coverage: 4/4; passage coverage: 1/1
+Fact anchors: p95 <= 120ms=yes; p99 <= 350ms=yes; sub-100ms first-token=yes; 120 qps peak=yes
+Passage windows: 120 qps peak=100%
+Citation validity: valid; cited IDs: dsid_6663df1540764ec6b409d936aef40c0f
+API response ID/status/incomplete reason: resp_0661e30c1b2ba458016b07c4901b7487d2985be10843f6b304/completed/None
+Tokens input/cached/output/reasoning/total: 7905/0/176/0/8081
+Overall latency: 1.867s; API latency: 1.848022599995602s
+Stage latency embedding/retrieval/generation: 0.012s/0.006s/1.848s
+Errors: None
+Retrieved whole documents (rank | ID | similarity):
+  1 | dsid_36fa4097af654a4798f7d276a5b6ca04 | 0.485876
+  2 | dsid_4a2097e9223e4dd5a1157d2a6a752347 | 0.441388
+  3 | dsid_6663df1540764ec6b409d936aef40c0f | 0.430810
+  4 | dsid_1275ce89a907409fa7018d46634063ce | 0.427719
+  5 | dsid_09066290ae1147e3ae48e177f3303fd2 | 0.426762
+Excluded source spans: 0
+Generated answer (verbatim):
+Veridian Health set these PoC targets:
+
+- **End-to-end latency:** p95 ≤120 ms and p99 ≤350 ms for 16-token text responses under its steady-state profile. [dsid_6663df1540764ec6b409d936aef40c0f]
+- **Streaming first token:** under 100 ms, measured from HTTP upgrade to first byte, for up to 40 active streams. This assumes network RTT below 40 ms. [dsid_6663df1540764ec6b409d936aef40c0f]
+- **Throughput:** 60 QPS sustained and about 120 QPS peak, with short bursts up to 300 QPS. [dsid_6663df1540764ec6b409d936aef40c0f]
+
+-- v8_vector --
+Answer grade: PASS; notes: Answers the requested points with source support.
+Document recall: 1.000; unique parents: 2; context proxy tokens: 5344
+Fact coverage: 4/4; passage coverage: 1/1
+Fact anchors: p95 <= 120ms=yes; p99 <= 350ms=yes; sub-100ms first-token=yes; 120 qps peak=yes
+Passage windows: 120 qps peak=100%
+Citation validity: valid; cited IDs: dsid_6663df1540764ec6b409d936aef40c0f
+API response ID/status/incomplete reason: resp_09eed224fd54e120016b07c492338c87d28b1c07489ee30ca9/completed/None
+Tokens input/cached/output/reasoning/total: 4739/0/162/0/4901
+Overall latency: 1.942s; API latency: 1.7299227999756113s
+Stage latency embedding/retrieval/generation: 0.009s/0.202s/1.730s
+Errors: None
+Seed retrieval (rank | parent | chunk | vector rank/similarity | lexical rank/score | RRF score):
+  1 | dsid_6663df1540764ec6b409d936aef40c0f | dsid_6663df1540764ec6b409d936aef40c0f#5 | 1/0.5263125582747136 | None/None | None
+  2 | dsid_ed960359e80441f1be4e6ecc018483ea | dsid_ed960359e80441f1be4e6ecc018483ea#4 | 2/0.5093073541338837 | None/None | None
+  3 | dsid_6663df1540764ec6b409d936aef40c0f | dsid_6663df1540764ec6b409d936aef40c0f#6 | 3/0.5018770395590648 | None/None | None
+  4 | dsid_6663df1540764ec6b409d936aef40c0f | dsid_6663df1540764ec6b409d936aef40c0f#2 | 4/0.4922885303325346 | None/None | None
+  5 | dsid_6663df1540764ec6b409d936aef40c0f | dsid_6663df1540764ec6b409d936aef40c0f#9 | 5/0.4807854890823364 | None/None | None
+Parent allocation (rank | ID | reserved/allocated proxy tokens | included/excluded chars):
+  1 | dsid_6663df1540764ec6b409d936aef40c0f | 3000/1896 | 6181/0
+  2 | dsid_ed960359e80441f1be4e6ecc018483ea | 3000/3448 | 12405/0
+Excluded source spans: 0
+Generated answer (verbatim):
+VeridianHealth’s PoC targets were **full end-to-end latency of p95 ≤120 ms and p99 ≤350 ms** for 16-token text responses under steady-state traffic. For streaming, it wanted **first token in under 100 ms** at up to 40 concurrent streams; Redwood clarified that this assumes network RTT below 40 ms, with any additional RTT reflected in expectations. [dsid_6663df1540764ec6b409d936aef40c0f]
+
+The throughput profile was **about 120 QPS peak and 60 QPS sustained**, with **bursts to 300 QPS for short windows**. [dsid_6663df1540764ec6b409d936aef40c0f]
+
+-- lexical --
+Answer grade: PASS; notes: Answers the requested points with source support.
+Document recall: 1.000; unique parents: 5; context proxy tokens: 5962
+Fact coverage: 4/4; passage coverage: 1/1
+Fact anchors: p95 <= 120ms=yes; p99 <= 350ms=yes; sub-100ms first-token=yes; 120 qps peak=yes
+Passage windows: 120 qps peak=100%
+Citation validity: valid; cited IDs: dsid_6663df1540764ec6b409d936aef40c0f
+API response ID/status/incomplete reason: resp_021a2384e30e628b016b07c494701887d296be32c5892319e0/completed/None
+Tokens input/cached/output/reasoning/total: 5382/0/161/0/5543
+Overall latency: 2.155s; API latency: 1.677658499975223s
+Stage latency embedding/retrieval/generation: 0.000s/0.477s/1.678s
+Errors: None
+Seed retrieval (rank | parent | chunk | vector rank/similarity | lexical rank/score | RRF score):
+  1 | dsid_ed960359e80441f1be4e6ecc018483ea | dsid_ed960359e80441f1be4e6ecc018483ea#4 | None/None | 1/1.4 | None
+  2 | dsid_c52c609c0cdf4211a7e8c57bb1da72e4 | dsid_c52c609c0cdf4211a7e8c57bb1da72e4#2 | None/None | 2/1.3000001 | None
+  3 | dsid_40a02128c5464b7eb958cf005fd45623 | dsid_40a02128c5464b7eb958cf005fd45623#1 | None/None | 3/1.2 | None
+  4 | dsid_6663df1540764ec6b409d936aef40c0f | dsid_6663df1540764ec6b409d936aef40c0f#1 | None/None | 4/1.2 | None
+  5 | dsid_a8fa136b5de848f2924bf95ad3267848 | dsid_a8fa136b5de848f2924bf95ad3267848#2 | None/None | 5/1.2 | None
+Parent allocation (rank | ID | reserved/allocated proxy tokens | included/excluded chars):
+  1 | dsid_ed960359e80441f1be4e6ecc018483ea | 1200/1259 | 4601/7804
+  2 | dsid_c52c609c0cdf4211a7e8c57bb1da72e4 | 1200/1271 | 5371/9445
+  3 | dsid_40a02128c5464b7eb958cf005fd45623 | 1200/1254 | 4694/978
+  4 | dsid_6663df1540764ec6b409d936aef40c0f | 1200/1265 | 4073/2108
+  5 | dsid_a8fa136b5de848f2924bf95ad3267848 | 1200/913 | 3789/1320
+Excluded source spans: 6
+  dsid_ed960359e80441f1be4e6ecc018483ea 0:520 context_token_budget proxy_tokens=209
+  dsid_ed960359e80441f1be4e6ecc018483ea 5121:12405 context_token_budget proxy_tokens=2019
+  dsid_c52c609c0cdf4211a7e8c57bb1da72e4 5371:14816 context_token_budget proxy_tokens=2132
+  dsid_40a02128c5464b7eb958cf005fd45623 4694:5672 context_token_budget proxy_tokens=276
+  dsid_6663df1540764ec6b409d936aef40c0f 4073:6181 context_token_budget proxy_tokens=676
+  dsid_a8fa136b5de848f2924bf95ad3267848 3789:5109 context_token_budget proxy_tokens=345
+Generated answer (verbatim):
+Veridian Health’s PoC targets were **p95 ≤120 ms and p99 ≤350 ms end-to-end** for 16-token responses under steady-state traffic, plus **first-token latency under 100 ms** for streaming at up to 40 concurrent streams. Its traffic profile was about **60 sustained QPS, 120 QPS peak, and bursts to 300 QPS**. [dsid_6663df1540764ec6b409d936aef40c0f]
+
+Veridian asked to clarify whether the latency measurements included TLS termination, app processing, and network RTT; those were questions to validate, not confirmed target definitions. [dsid_6663df1540764ec6b409d936aef40c0f]
+
+-- hybrid_rrf --
+Answer grade: PASS; notes: Answers the requested points with source support.
+Document recall: 1.000; unique parents: 2; context proxy tokens: 5344
+Fact coverage: 4/4; passage coverage: 1/1
+Fact anchors: p95 <= 120ms=yes; p99 <= 350ms=yes; sub-100ms first-token=yes; 120 qps peak=yes
+Passage windows: 120 qps peak=100%
+Citation validity: valid; cited IDs: dsid_6663df1540764ec6b409d936aef40c0f
+API response ID/status/incomplete reason: resp_080a4c7530f26c15016b07c48e8a2087d2b974aa3be37ee5ef/completed/None
+Tokens input/cached/output/reasoning/total: 4739/0/115/0/4854
+Overall latency: 1.861s; API latency: 1.5187812000513077s
+Stage latency embedding/retrieval/generation: 0.010s/0.332s/1.519s
+Errors: None
+Seed retrieval (rank | parent | chunk | vector rank/similarity | lexical rank/score | RRF score):
+  1 | dsid_ed960359e80441f1be4e6ecc018483ea | dsid_ed960359e80441f1be4e6ecc018483ea#4 | 2/0.5093073541338837 | 1/1.4 | 0.03252247488101534
+  2 | dsid_6663df1540764ec6b409d936aef40c0f | dsid_6663df1540764ec6b409d936aef40c0f#1 | 8/0.46657639741897583 | 4/1.2 | 0.030330882352941176
+  3 | dsid_6663df1540764ec6b409d936aef40c0f | dsid_6663df1540764ec6b409d936aef40c0f#9 | 5/0.4807854890823364 | 9/1.1 | 0.029877369007803793
+  4 | dsid_6663df1540764ec6b409d936aef40c0f | dsid_6663df1540764ec6b409d936aef40c0f#4 | 14/0.4580073083634797 | 8/1.1 | 0.02821939586645469
+  5 | dsid_ed960359e80441f1be4e6ecc018483ea | dsid_ed960359e80441f1be4e6ecc018483ea#7 | 7/0.47025445103645325 | 18/1.0 | 0.027745885954841176
+Parent allocation (rank | ID | reserved/allocated proxy tokens | included/excluded chars):
+  1 | dsid_ed960359e80441f1be4e6ecc018483ea | 3000/3448 | 12405/0
+  2 | dsid_6663df1540764ec6b409d936aef40c0f | 3000/1896 | 6181/0
+Excluded source spans: 0
+Generated answer (verbatim):
+VeridianHealth’s PoC targets were **full end-to-end latency of p95 ≤120 ms and p99 ≤350 ms** for 16-token responses, **first-token streaming under 100 ms** at up to 40 concurrent streams, and throughput of **60 sustained QPS, about 120 QPS peak, with short bursts to 300 QPS**. The first-token target assumed network RTT below 40 ms. [dsid_6663df1540764ec6b409d936aef40c0f]
+
+============================================================================================
+H5 (heldout): For BetaAnalytics' Go SDK embedding dimension_mismatch, what caused the issue and what temporary workaround was recommended?
+Expected parent IDs (evaluation only): dsid_4c2d42d2b7364b5daff0dc978fb50f56
+Reference facts (evaluation only): 1536-dimensional precomputed vector versus 2048 model; float32 serialization issue; explicit JSON number arrays or recompute with current model
+-- v4_vector --
+Answer grade: PASS; notes: Correct cause and workaround. Citation validator separately rejects literal Go [] syntax although the complete document citation is present.
+Document recall: 1.000; unique parents: 5; context proxy tokens: None
+Fact coverage: 4/4; passage coverage: 1/1
+Fact anchors: dimension_mismatch=yes; expected 2048=yes; explicit JSON arrays of numbers=yes; []float32=yes
+Passage windows: []float32=100%
+Citation validity: invalid: Malformed or unclosed citation reference: '[]'; cited IDs: dsid_4c2d42d2b7364b5daff0dc978fb50f56
+API response ID/status/incomplete reason: resp_04a69a089d0263d0016b07c4962ac087d289d1cc43d1b7a5e4/completed/None
+Tokens input/cached/output/reasoning/total: 6528/0/208/0/6736
+Overall latency: 2.272s; API latency: 2.257297500036657s
+Stage latency embedding/retrieval/generation: 0.010s/0.005s/2.257s
+Errors: Malformed or unclosed citation reference: '[]'
+Retrieved whole documents (rank | ID | similarity):
+  1 | dsid_4c2d42d2b7364b5daff0dc978fb50f56 | 0.654073
+  2 | dsid_09bd6e397e134c0cbef9fdef8b0e3412 | 0.371904
+  3 | dsid_f347d71d420b401c8e60db9f57cce018 | 0.353782
+  4 | dsid_912b7076c36443ce82e469916bad0421 | 0.307566
+  5 | dsid_f0acd79fa3ad4172aa160350ff9ef876 | 0.306312
+Excluded source spans: 0
+Generated answer (verbatim):
+The issue was caused by two interacting problems: BetaAnalytics sent 1,536-dimensional precomputed vectors from a legacy model to `redwood-embed-pro-v3`, which expects 2,048 dimensions, and the Go SDK 0.6.1 marshalled `[]float32` as a base64 binary blob. In mixed text-and-vector batches, the server’s fallback decoding and missing pre-validation could misread the vector length and trigger the mismatch or runtime errors. [dsid_4c2d42d2b7364b5daff0dc978fb50f56]
+
+The temporary workaround was to send precomputed vectors as explicit JSON arrays of numbers—convert `[]float32` to `[]float64` (or `[]interface{}`) before calling `Create`—or recompute them with `redwood-embed-pro-v3`. [dsid_4c2d42d2b7364b5daff0dc978fb50f56]
+
+-- v8_vector --
+Answer grade: PASS; notes: Correct cause and workaround. Citation validator separately rejects literal Go [] syntax although the complete document citation is present.
+Document recall: 1.000; unique parents: 2; context proxy tokens: 3029
+Fact coverage: 4/4; passage coverage: 1/1
+Fact anchors: dimension_mismatch=yes; expected 2048=yes; explicit JSON arrays of numbers=yes; []float32=yes
+Passage windows: []float32=100%
+Citation validity: invalid: Malformed or unclosed citation reference: '[]'; cited IDs: dsid_4c2d42d2b7364b5daff0dc978fb50f56
+API response ID/status/incomplete reason: resp_04543e78b912b24e016b07c4989b2887d2ac92fbbacbe263d2/completed/None
+Tokens input/cached/output/reasoning/total: 2691/0/182/0/2873
+Overall latency: 2.139s; API latency: 1.9843129999935627s
+Stage latency embedding/retrieval/generation: 0.013s/0.141s/1.984s
+Errors: Malformed or unclosed citation reference: '[]'
+Seed retrieval (rank | parent | chunk | vector rank/similarity | lexical rank/score | RRF score):
+  1 | dsid_4c2d42d2b7364b5daff0dc978fb50f56 | dsid_4c2d42d2b7364b5daff0dc978fb50f56#0 | 1/0.6899866646536205 | None/None | None
+  2 | dsid_4c2d42d2b7364b5daff0dc978fb50f56 | dsid_4c2d42d2b7364b5daff0dc978fb50f56#3 | 2/0.5019716024398804 | None/None | None
+  3 | dsid_4c2d42d2b7364b5daff0dc978fb50f56 | dsid_4c2d42d2b7364b5daff0dc978fb50f56#9 | 3/0.4826257249563102 | None/None | None
+  4 | dsid_f347d71d420b401c8e60db9f57cce018 | dsid_f347d71d420b401c8e60db9f57cce018#4 | 4/0.48068761825561523 | None/None | None
+  5 | dsid_4c2d42d2b7364b5daff0dc978fb50f56 | dsid_4c2d42d2b7364b5daff0dc978fb50f56#7 | 5/0.47623348236083984 | None/None | None
+Parent allocation (rank | ID | reserved/allocated proxy tokens | included/excluded chars):
+  1 | dsid_4c2d42d2b7364b5daff0dc978fb50f56 | 3000/1698 | 5795/0
+  2 | dsid_f347d71d420b401c8e60db9f57cce018 | 3000/1331 | 5331/0
+Excluded source spans: 0
+Generated answer (verbatim):
+The issue had two contributing causes: BetaAnalytics used precomputed 1,536-dimensional vectors with `redwood-embed-pro-v3`, which expects 2,048 dimensions, and the Go SDK 0.6.1 serialized `[]float32` as a base64 blob that could be misinterpreted in mixed text-and-vector batches. [dsid_4c2d42d2b7364b5daff0dc978fb50f56]
+
+The recommended temporary workaround was to send precomputed vectors as explicit JSON arrays of numbers—convert `[]float32` to `[]float64` or `[]interface{}` before calling `Create`—or recompute the vectors with `redwood-embed-pro-v3`. [dsid_4c2d42d2b7364b5daff0dc978fb50f56]
+
+-- lexical --
+Answer grade: PASS; notes: Correct cause and workaround. Citation validator separately rejects literal Go [] syntax although the complete document citation is present.
+Document recall: 1.000; unique parents: 3; context proxy tokens: 5802
+Fact coverage: 4/4; passage coverage: 1/1
+Fact anchors: dimension_mismatch=yes; expected 2048=yes; explicit JSON arrays of numbers=yes; []float32=yes
+Passage windows: []float32=100%
+Citation validity: invalid: Malformed or unclosed citation reference: '[]'; cited IDs: dsid_4c2d42d2b7364b5daff0dc978fb50f56
+API response ID/status/incomplete reason: resp_0414a23a0cfe32e5016b07c49af27c87d28d60f7dd29136d9c/completed/None
+Tokens input/cached/output/reasoning/total: 5117/0/183/0/5300
+Overall latency: 2.420s; API latency: 2.117494700010866s
+Stage latency embedding/retrieval/generation: 0.000s/0.302s/2.118s
+Errors: Malformed or unclosed citation reference: '[]'
+Seed retrieval (rank | parent | chunk | vector rank/similarity | lexical rank/score | RRF score):
+  1 | dsid_4c2d42d2b7364b5daff0dc978fb50f56 | dsid_4c2d42d2b7364b5daff0dc978fb50f56#0 | None/None | 1/1.0 | None
+  2 | dsid_0a7fb946ea634e1583cc85aac15a5016 | dsid_0a7fb946ea634e1583cc85aac15a5016#1 | None/None | 2/0.8 | None
+  3 | dsid_0a7fb946ea634e1583cc85aac15a5016 | dsid_0a7fb946ea634e1583cc85aac15a5016#4 | None/None | 3/0.7 | None
+  4 | dsid_d3b18b8f49dc45b5901c8bb16aba24e9 | dsid_d3b18b8f49dc45b5901c8bb16aba24e9#10 | None/None | 4/0.7 | None
+  5 | dsid_0a7fb946ea634e1583cc85aac15a5016 | dsid_0a7fb946ea634e1583cc85aac15a5016#0 | None/None | 5/0.6 | None
+Parent allocation (rank | ID | reserved/allocated proxy tokens | included/excluded chars):
+  1 | dsid_4c2d42d2b7364b5daff0dc978fb50f56 | 2000/1698 | 5795/0
+  2 | dsid_0a7fb946ea634e1583cc85aac15a5016 | 2000/2045 | 7817/0
+  3 | dsid_d3b18b8f49dc45b5901c8bb16aba24e9 | 2000/2059 | 8132/0
+Excluded source spans: 0
+Generated answer (verbatim):
+BetaAnalytics’ precomputed 1536-dimensional vectors came from a legacy model, but `redwood-embed-pro-v3` expected 2048 dimensions. The Go SDK’s v0.6.1 marshaller also encoded `[]float32` as a base64 blob; in mixed text-and-vector batches, the server could misinterpret that blob while inferring its shape. [dsid_4c2d42d2b7364b5daff0dc978fb50f56]
+
+The temporary workaround was to send the vectors as explicit JSON arrays of numbers—by converting `[]float32` to `[]float64` or `[]interface{}`—or to recompute them with `redwood-embed-pro-v3`. [dsid_4c2d42d2b7364b5daff0dc978fb50f56]
+
+-- hybrid_rrf --
+Answer grade: PASS; notes: Correct cause and workaround. Citation validator separately rejects literal Go [] syntax although the complete document citation is present.
+Document recall: 1.000; unique parents: 2; context proxy tokens: 3743
+Fact coverage: 4/4; passage coverage: 1/1
+Fact anchors: dimension_mismatch=yes; expected 2048=yes; explicit JSON arrays of numbers=yes; []float32=yes
+Passage windows: []float32=100%
+Citation validity: invalid: Malformed or unclosed citation reference: '[]'; cited IDs: dsid_4c2d42d2b7364b5daff0dc978fb50f56
+API response ID/status/incomplete reason: resp_058f3542e2a403ce016b07c49d5bd087d29836414590f673fa/completed/None
+Tokens input/cached/output/reasoning/total: 3318/0/187/0/3505
+Overall latency: 2.073s; API latency: 1.7921845000237226s
+Stage latency embedding/retrieval/generation: 0.011s/0.270s/1.792s
+Errors: Malformed or unclosed citation reference: '[]'
+Seed retrieval (rank | parent | chunk | vector rank/similarity | lexical rank/score | RRF score):
+  1 | dsid_4c2d42d2b7364b5daff0dc978fb50f56 | dsid_4c2d42d2b7364b5daff0dc978fb50f56#0 | 1/0.6899866646536205 | 1/1.0 | 0.03278688524590164
+  2 | dsid_4c2d42d2b7364b5daff0dc978fb50f56 | dsid_4c2d42d2b7364b5daff0dc978fb50f56#3 | 2/0.5019716024398804 | 19/0.5 | 0.02878726010616578
+  3 | dsid_4c2d42d2b7364b5daff0dc978fb50f56 | dsid_4c2d42d2b7364b5daff0dc978fb50f56#4 | 10/0.44151929020881653 | 9/0.6 | 0.02877846790890269
+  4 | dsid_4c2d42d2b7364b5daff0dc978fb50f56 | dsid_4c2d42d2b7364b5daff0dc978fb50f56#7 | 5/0.47623348236083984 | 20/0.5 | 0.027884615384615386
+  5 | dsid_0a7fb946ea634e1583cc85aac15a5016 | dsid_0a7fb946ea634e1583cc85aac15a5016#1 | None/None | 2/0.8 | 0.016129032258064516
+Parent allocation (rank | ID | reserved/allocated proxy tokens | included/excluded chars):
+  1 | dsid_4c2d42d2b7364b5daff0dc978fb50f56 | 3000/1698 | 5795/0
+  2 | dsid_0a7fb946ea634e1583cc85aac15a5016 | 3000/2045 | 7817/0
+Excluded source spans: 0
+Generated answer (verbatim):
+The Go SDK’s v0.6.1 marshaller encoded the `[]float32` precomputed vector as a base64 binary blob. In the mixed text-and-vector batch, the server’s fallback decoding could interpret it incorrectly; separately, the vector was 1536 dimensions from a legacy model, while `redwood-embed-pro-v3` expected 2048. [dsid_4c2d42d2b7364b5daff0dc978fb50f56]
+
+The temporary workaround was to send precomputed vectors as explicit JSON arrays of numbers—convert the `[]float32` to `[]float64` or `[]interface{}` before calling `Create`—or recompute them with `redwood-embed-pro-v3`. [dsid_4c2d42d2b7364b5daff0dc978fb50f56]
+
+============================================================================================
+H6 (heldout): How does the quantization_profile_ref registry protection handle negative caching, concurrent reads, and registry errors?
+Expected parent IDs (evaluation only): dsid_f75de9d0fb7c414883cdb2cb1da29a93
+Reference facts (evaluation only): 15-second negative cache for select failures; singleflight coalescing; fail open to baseline on rate-limit/error
+-- v4_vector --
+Answer grade: PASS; notes: Answers the requested points with source support.
+Document recall: 1.000; unique parents: 5; context proxy tokens: None
+Fact coverage: 4/4; passage coverage: 1/1
+Fact anchors: negative TTL to 15s=yes; Fail-open to baseline=yes; singleflight=yes; min=1 rps=yes
+Passage windows: min=1 rps=100%
+Citation validity: valid; cited IDs: dsid_f75de9d0fb7c414883cdb2cb1da29a93
+API response ID/status/incomplete reason: resp_05580c07af475e83016b07c4a6660887d28179c87b6186464c/completed/None
+Tokens input/cached/output/reasoning/total: 7779/0/205/0/7984
+Overall latency: 1.967s; API latency: 1.9491811999469064s
+Stage latency embedding/retrieval/generation: 0.010s/0.008s/1.949s
+Errors: None
+Retrieved whole documents (rank | ID | similarity):
+  1 | dsid_f75de9d0fb7c414883cdb2cb1da29a93 | 0.721856
+  2 | dsid_5b0c65ca162a43a0938bebabe9b1d53f | 0.479842
+  3 | dsid_2d97a5227bdb4a8baa2602f00bb0e6bb | 0.459881
+  4 | dsid_eb5cef02ab9b469f9d4bd5cf1b6c6f85 | 0.413478
+  5 | dsid_09066290ae1147e3ae48e177f3303fd2 | 0.402026
+Excluded source spans: 0
+Generated answer (verbatim):
+Negative caching is limited to **NotFound, SchemaInvalid, and Incompatible** responses, with a configurable 15-second TTL, so newly published profiles are not hidden for long. [dsid_f75de9d0fb7c414883cdb2cb1da29a93]
+
+Concurrent requests for the same profile ID are coalesced into one in-flight registry fetch; a test with 500 concurrent resolves verifies at most one fetch per profile per TTL window. [dsid_f75de9d0fb7c414883cdb2cb1da29a93]
+
+For registry errors, transient failures get jittered backoff and bounded retries. If the rate limiter is exhausted, resolution fails open to baseline precision and reports `resolution_outcome=rate_limited`; other errors also fall back to baseline and are reported as `resolution_outcome=error`. [dsid_f75de9d0fb7c414883cdb2cb1da29a93]
+
+-- v8_vector --
+Answer grade: PASS; notes: Answers the requested points with source support.
+Document recall: 1.000; unique parents: 1; context proxy tokens: 1106
+Fact coverage: 4/4; passage coverage: 1/1
+Fact anchors: negative TTL to 15s=yes; Fail-open to baseline=yes; singleflight=yes; min=1 rps=yes
+Passage windows: min=1 rps=100%
+Citation validity: valid; cited IDs: dsid_f75de9d0fb7c414883cdb2cb1da29a93
+API response ID/status/incomplete reason: resp_0ddffd8fb78c6a4b016b07c49f46fc87d294a5b54f6253f319/completed/None
+Tokens input/cached/output/reasoning/total: 1035/0/234/0/1269
+Overall latency: 2.220s; API latency: 2.1205196999944746s
+Stage latency embedding/retrieval/generation: 0.011s/0.089s/2.121s
+Errors: None
+Seed retrieval (rank | parent | chunk | vector rank/similarity | lexical rank/score | RRF score):
+  1 | dsid_f75de9d0fb7c414883cdb2cb1da29a93 | dsid_f75de9d0fb7c414883cdb2cb1da29a93#0 | 1/0.7298987668813023 | None/None | None
+  2 | dsid_f75de9d0fb7c414883cdb2cb1da29a93 | dsid_f75de9d0fb7c414883cdb2cb1da29a93#2 | 2/0.6854185649503145 | None/None | None
+  3 | dsid_f75de9d0fb7c414883cdb2cb1da29a93 | dsid_f75de9d0fb7c414883cdb2cb1da29a93#1 | 3/0.6830984324636891 | None/None | None
+  4 | dsid_f75de9d0fb7c414883cdb2cb1da29a93 | dsid_f75de9d0fb7c414883cdb2cb1da29a93#3 | 4/0.6800028872488221 | None/None | None
+  5 | dsid_f75de9d0fb7c414883cdb2cb1da29a93 | dsid_f75de9d0fb7c414883cdb2cb1da29a93#6 | 5/0.6048890823258063 | None/None | None
+Parent allocation (rank | ID | reserved/allocated proxy tokens | included/excluded chars):
+  1 | dsid_f75de9d0fb7c414883cdb2cb1da29a93 | 6000/1106 | 4669/0
+Excluded source spans: 0
+Generated answer (verbatim):
+- **Negative caching:** NotFound, SchemaInvalid, and Incompatible responses are cached for 15 seconds by default, limiting repeated lookups while keeping the window short for newly published profiles. [dsid_f75de9d0fb7c414883cdb2cb1da29a93]
+- **Concurrent reads:** Singleflight coalesces simultaneous fetches for the same profile ID, and the L1 cache stores resolved metadata with a 60-second TTL and 10% jitter. A concurrency test with 500 parallel resolves verifies no more than one registry fetch per profile per TTL window. [dsid_f75de9d0fb7c414883cdb2cb1da29a93]
+- **Registry errors:** Transient errors get jittered backoff and bounded retries. If the per-pod rate limiter is exhausted, resolution fails open: the profile is treated as unresolved and routing proceeds with baseline precision. Errors and rate limiting are distinguished through explicit resolution outcomes, logs, and metrics. [dsid_f75de9d0fb7c414883cdb2cb1da29a93]
+
+-- lexical --
+Answer grade: PASS; notes: Answers the requested points with source support.
+Document recall: 1.000; unique parents: 2; context proxy tokens: 4389
+Fact coverage: 4/4; passage coverage: 1/1
+Fact anchors: negative TTL to 15s=yes; Fail-open to baseline=yes; singleflight=yes; min=1 rps=yes
+Passage windows: min=1 rps=100%
+Citation validity: valid; cited IDs: dsid_f75de9d0fb7c414883cdb2cb1da29a93
+API response ID/status/incomplete reason: resp_0f615418b410d168016b07c4a1ad2c87d29503b63eb5d249bf/completed/None
+Tokens input/cached/output/reasoning/total: 3948/0/235/0/4183
+Overall latency: 2.291s; API latency: 2.0453254000167362s
+Stage latency embedding/retrieval/generation: 0.000s/0.246s/2.045s
+Errors: None
+Seed retrieval (rank | parent | chunk | vector rank/similarity | lexical rank/score | RRF score):
+  1 | dsid_f75de9d0fb7c414883cdb2cb1da29a93 | dsid_f75de9d0fb7c414883cdb2cb1da29a93#0 | None/None | 1/1.5 | None
+  2 | dsid_f75de9d0fb7c414883cdb2cb1da29a93 | dsid_f75de9d0fb7c414883cdb2cb1da29a93#2 | None/None | 2/1.4 | None
+  3 | dsid_f75de9d0fb7c414883cdb2cb1da29a93 | dsid_f75de9d0fb7c414883cdb2cb1da29a93#1 | None/None | 3/1.3000001 | None
+  4 | dsid_f75de9d0fb7c414883cdb2cb1da29a93 | dsid_f75de9d0fb7c414883cdb2cb1da29a93#4 | None/None | 4/1.0 | None
+  5 | dsid_49fa5cfd95624dbeb6eaa535f9959470 | dsid_49fa5cfd95624dbeb6eaa535f9959470#11 | None/None | 5/0.90000004 | None
+Parent allocation (rank | ID | reserved/allocated proxy tokens | included/excluded chars):
+  1 | dsid_f75de9d0fb7c414883cdb2cb1da29a93 | 3000/1106 | 4669/0
+  2 | dsid_49fa5cfd95624dbeb6eaa535f9959470 | 3000/3283 | 11506/0
+Excluded source spans: 0
+Generated answer (verbatim):
+- **Negative caching:** It caches `NotFound`, `SchemaInvalid`, and `Incompatible` results for 15 seconds by default (configurable), limiting repeated lookups while reducing the risk of hiding newly published profiles for long. [dsid_f75de9d0fb7c414883cdb2cb1da29a93]
+- **Concurrent reads:** Singleflight-style coalescing makes concurrent requests for the same profile share one in-flight registry fetch. A test with 500 concurrent resolves verifies no more than one fetch per profile within a TTL window. [dsid_f75de9d0fb7c414883cdb2cb1da29a93]
+- **Registry errors and limits:** Transient errors receive jittered backoff and bounded retries. If the outbound rate limit is exhausted, resolution fails open to baseline precision rather than applying an unconfirmed profile, and records `resolution_outcome=rate_limited`. Other errors are also surfaced with an explicit `resolution_outcome=error`. [dsid_f75de9d0fb7c414883cdb2cb1da29a93]
+
+-- hybrid_rrf --
+Answer grade: PASS; notes: Answers the requested points with source support.
+Document recall: 1.000; unique parents: 1; context proxy tokens: 1106
+Fact coverage: 4/4; passage coverage: 1/1
+Fact anchors: negative TTL to 15s=yes; Fail-open to baseline=yes; singleflight=yes; min=1 rps=yes
+Passage windows: min=1 rps=100%
+Citation validity: valid; cited IDs: dsid_f75de9d0fb7c414883cdb2cb1da29a93
+API response ID/status/incomplete reason: resp_0e05031c61a2f762016b07c4a3f41487d2845713221af5e17e/completed/None
+Tokens input/cached/output/reasoning/total: 1035/1032/215/0/1250
+Overall latency: 2.554s; API latency: 2.3756540000322275s
+Stage latency embedding/retrieval/generation: 0.010s/0.168s/2.376s
+Errors: None
+Seed retrieval (rank | parent | chunk | vector rank/similarity | lexical rank/score | RRF score):
+  1 | dsid_f75de9d0fb7c414883cdb2cb1da29a93 | dsid_f75de9d0fb7c414883cdb2cb1da29a93#0 | 1/0.7298987668813023 | 1/1.5 | 0.03278688524590164
+  2 | dsid_f75de9d0fb7c414883cdb2cb1da29a93 | dsid_f75de9d0fb7c414883cdb2cb1da29a93#2 | 2/0.6854185649503145 | 2/1.4 | 0.03225806451612903
+  3 | dsid_f75de9d0fb7c414883cdb2cb1da29a93 | dsid_f75de9d0fb7c414883cdb2cb1da29a93#1 | 3/0.6830984324636891 | 3/1.3000001 | 0.031746031746031744
+  4 | dsid_f75de9d0fb7c414883cdb2cb1da29a93 | dsid_f75de9d0fb7c414883cdb2cb1da29a93#4 | 6/0.6046563497800213 | 4/1.0 | 0.030776515151515152
+  5 | dsid_f75de9d0fb7c414883cdb2cb1da29a93 | dsid_f75de9d0fb7c414883cdb2cb1da29a93#3 | 4/0.6800028872488221 | 7/0.90000004 | 0.03055037313432836
+Parent allocation (rank | ID | reserved/allocated proxy tokens | included/excluded chars):
+  1 | dsid_f75de9d0fb7c414883cdb2cb1da29a93 | 6000/1106 | 4669/0
+Excluded source spans: 0
+Generated answer (verbatim):
+- **Negative caching:** NotFound, SchemaInvalid, and Incompatible responses are cached for 15 seconds by default, limiting repeated lookups while reducing the chance of masking newly published profiles for long. [dsid_f75de9d0fb7c414883cdb2cb1da29a93]
+- **Concurrent reads:** Singleflight coalesces simultaneous fetches for the same profile ID. A concurrency test with 500 goroutines verifies at most one registry fetch per profile per TTL window. [dsid_f75de9d0fb7c414883cdb2cb1da29a93]
+- **Registry errors:** Transient errors get jittered backoff and bounded retries. If the rate limiter is exhausted, or applicability cannot be confirmed, resolution fails open to baseline precision rather than applying the profile; the system records distinct `rate_limited` or `error` outcomes for observability. [dsid_f75de9d0fb7c414883cdb2cb1da29a93]
+
+============================================================================================
+H7 (heldout): Which uptime, capacity, maintenance-notice, and credit terms remain under negotiation for Larchmont Dedicated?
+Expected parent IDs (evaluation only): dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4
+Reference facts (evaluation only): 99.995% customer ask versus 99.95% Redwood draft; 32 pinned GPUs plus 16 burst capacity plan; 30-day customer versus 14-day standard maintenance notice; credit cap/payout unresolved
+-- v4_vector --
+Answer grade: PASS; notes: Answers the requested points with source support.
+Document recall: 1.000; unique parents: 5; context proxy tokens: None
+Fact coverage: 4/4; passage coverage: 1/1
+Fact anchors: 99.995%=yes; 99.95%=yes; 32 GPU pinned layout + 16 GPU burst=yes; 30 days=yes
+Passage windows: 30 days=100%
+Citation validity: valid; cited IDs: dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4
+API response ID/status/incomplete reason: resp_0b62cd6b86941187016b07c4adeaf087d28b060a5bf42d6f63/completed/None
+Tokens input/cached/output/reasoning/total: 9411/0/346/0/9757
+Overall latency: 3.169s; API latency: 3.1519124999758787s
+Stage latency embedding/retrieval/generation: 0.010s/0.007s/3.152s
+Errors: None
+Retrieved whole documents (rank | ID | similarity):
+  1 | dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4 | 0.474417
+  2 | dsid_cc2a1f3cb5d34abea8d2758ff4e78929 | 0.453035
+  3 | dsid_5dd9ac1b6084416fba2994cd1fd586df | 0.421661
+  4 | dsid_cfee963aa9b14680998d0ee66f29d959 | 0.413271
+  5 | dsid_d93aed75845e4a0b8126a80d8a7a5a41 | 0.383512
+Excluded source spans: 0
+Generated answer (verbatim):
+For Larchmont Dedicated, these terms remain unresolved:
+
+- **Uptime:** Redwood’s draft is **99.95%**; Larchmont is pushing for **99.995%**. [dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4]
+- **Capacity:** Larchmont wants **32 reserved A100-class GPUs** and an optional **16-GPU burst pool**; Redwood still needs to deliver a refined capacity plan with expected p95 performance. The firm throughput ask is **5,000 requests/minute sustained at regional peaks**, with a **2× burst for 10 minutes**. [dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4]
+- **Maintenance notice:** Larchmont requests **30 days’ advance notice** and quarterly two-hour windows, avoiding **10:00–14:00 UTC**. Redwood’s standard notice is **14 days**, and feasibility of the longer notice period is still being assessed. [dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4]
+- **Credits:** Redwood’s standard schedule is sliding credits based on minutes below SLA, capped at **100% of the monthly fee**. Larchmont seeks a tiered schedule tied to downtime and SLA shortfall, a **150% cap**, and faster payout; alternative credit schedules are to be circulated for review. [dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4]
+
+-- v8_vector --
+Answer grade: PASS; notes: Answers the requested points with source support.
+Document recall: 1.000; unique parents: 1; context proxy tokens: 1196
+Fact coverage: 4/4; passage coverage: 1/1
+Fact anchors: 99.995%=yes; 99.95%=yes; 32 GPU pinned layout + 16 GPU burst=yes; 30 days=yes
+Passage windows: 30 days=100%
+Citation validity: valid; cited IDs: dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4
+API response ID/status/incomplete reason: resp_0a0f1dbfcae92b60016b07c4b12e2087d2a089f64c82bfdffa/completed/None
+Tokens input/cached/output/reasoning/total: 1198/1195/289/0/1487
+Overall latency: 2.420s; API latency: 2.3367379000410438s
+Stage latency embedding/retrieval/generation: 0.009s/0.074s/2.337s
+Errors: None
+Seed retrieval (rank | parent | chunk | vector rank/similarity | lexical rank/score | RRF score):
+  1 | dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4 | dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4#6 | 1/0.6923225292775049 | None/None | None
+  2 | dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4 | dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4#5 | 2/0.6151482325615649 | None/None | None
+  3 | dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4 | dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4#3 | 3/0.6057774298456438 | None/None | None
+  4 | dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4 | dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4#0 | 4/0.5569464164472083 | None/None | None
+  5 | dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4 | dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4#2 | 5/0.5353431063481481 | None/None | None
+Parent allocation (rank | ID | reserved/allocated proxy tokens | included/excluded chars):
+  1 | dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4 | 6000/1196 | 4618/0
+Excluded source spans: 0
+Generated answer (verbatim):
+- **Uptime:** Redwood’s draft offers **99.95%**; Larchmont wants **99.995%** for core inference endpoints. [dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4]
+- **Capacity:** Larchmont wants **32 reserved A100-class GPUs** and is considering an optional **16-GPU burst pool**. Redwood still needs to deliver the refined capacity plan and expected p95 performance. [dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4]
+- **Maintenance notice:** Larchmont requests **30 days’ notice** and quarterly two-hour windows outside **10:00–14:00 UTC**; Redwood’s standard notice is **14 days**. Feasibility remains under review. [dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4]
+- **Credits:** Redwood proposes pro-rata/sliding credits capped at **100% of the monthly fee**. Larchmont seeks a tiered schedule tied to downtime and SLA shortfall, a cap of **150%**, and faster payout. [dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4]
+
+-- lexical --
+Answer grade: PASS; notes: Answers the requested points with source support.
+Document recall: 1.000; unique parents: 4; context proxy tokens: 5902
+Fact coverage: 4/4; passage coverage: 1/1
+Fact anchors: 99.995%=yes; 99.95%=yes; 32 GPU pinned layout + 16 GPU burst=yes; 30 days=yes
+Passage windows: 30 days=100%
+Citation validity: valid; cited IDs: dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4
+API response ID/status/incomplete reason: resp_06850dbdeba2f044016b07c4a8abf887d28232436dec716a6a/completed/None
+Tokens input/cached/output/reasoning/total: 5477/0/318/0/5795
+Overall latency: 2.985s; API latency: 2.6834222999750637s
+Stage latency embedding/retrieval/generation: 0.000s/0.301s/2.683s
+Errors: None
+Seed retrieval (rank | parent | chunk | vector rank/similarity | lexical rank/score | RRF score):
+  1 | dsid_40a02128c5464b7eb958cf005fd45623 | dsid_40a02128c5464b7eb958cf005fd45623#4 | None/None | 1/1.1 | None
+  2 | dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4 | dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4#5 | None/None | 2/1.1 | None
+  3 | dsid_31545be823ea4a75a8dbd4e0df5f891b | dsid_31545be823ea4a75a8dbd4e0df5f891b#0 | None/None | 3/1.0 | None
+  4 | dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4 | dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4#4 | None/None | 4/1.0 | None
+  5 | dsid_ba315071cf004479bb8ebd1f8ff5b36a | dsid_ba315071cf004479bb8ebd1f8ff5b36a#7 | None/None | 5/0.90000004 | None
+Parent allocation (rank | ID | reserved/allocated proxy tokens | included/excluded chars):
+  1 | dsid_40a02128c5464b7eb958cf005fd45623 | 1500/1495 | 5672/0
+  2 | dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4 | 1500/1196 | 4618/0
+  3 | dsid_31545be823ea4a75a8dbd4e0df5f891b | 1500/1602 | 7041/3311
+  4 | dsid_ba315071cf004479bb8ebd1f8ff5b36a | 1500/1609 | 6153/8385
+Excluded source spans: 3
+  dsid_31545be823ea4a75a8dbd4e0df5f891b 7041:10352 context_token_budget proxy_tokens=790
+  dsid_ba315071cf004479bb8ebd1f8ff5b36a 0:2194 context_token_budget proxy_tokens=559
+  dsid_ba315071cf004479bb8ebd1f8ff5b36a 8347:14538 context_token_budget proxy_tokens=1444
+Generated answer (verbatim):
+- **Uptime:** Larchmont wants **99.995%**; Redwood’s draft offers **99.95%**. This remains unresolved. [dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4]
+- **Capacity:** Larchmont requests **32 reserved A100-class GPUs**, with an optional **16-GPU burst pool**; the refined capacity plan is still pending. They also seek **5,000 requests/minute sustained** at regional peaks and **2× burst reserve for 10-minute windows**. [dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4]
+- **Maintenance notice:** Larchmont asks for **30 days’ notice** and quarterly two-hour windows, avoiding **10:00–14:00 UTC**; Redwood’s standard notice is **14 days**, so the lead time remains to be resolved. [dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4]
+- **SLA credits:** Larchmont seeks credits tied to downtime and the degree of SLA miss, with a **150% cap** and faster payout. Redwood’s standard proposal uses sliding credits based on minutes under SLA, capped at **100% of the monthly fee**. [dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4]
+
+-- hybrid_rrf --
+Answer grade: PASS; notes: Answers the requested points with source support.
+Document recall: 1.000; unique parents: 1; context proxy tokens: 1196
+Fact coverage: 4/4; passage coverage: 1/1
+Fact anchors: 99.995%=yes; 99.95%=yes; 32 GPU pinned layout + 16 GPU burst=yes; 30 days=yes
+Passage windows: 30 days=100%
+Citation validity: valid; cited IDs: dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4
+API response ID/status/incomplete reason: resp_0c74f140733f4383016b07c4ab87f487d2b73031950bd12ada/completed/None
+Tokens input/cached/output/reasoning/total: 1198/0/294/0/1492
+Overall latency: 2.489s; API latency: 2.3352897000149824s
+Stage latency embedding/retrieval/generation: 0.012s/0.142s/2.335s
+Errors: None
+Seed retrieval (rank | parent | chunk | vector rank/similarity | lexical rank/score | RRF score):
+  1 | dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4 | dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4#5 | 2/0.6151482325615649 | 2/1.1 | 0.03225806451612903
+  2 | dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4 | dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4#0 | 4/0.5569464164472083 | 10/0.7 | 0.029910714285714284
+  3 | dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4 | dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4#2 | 5/0.5353431063481481 | 11/0.7 | 0.02946912242686891
+  4 | dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4 | dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4#4 | 15/0.4807137273891331 | 4/1.0 | 0.028958333333333336
+  5 | dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4 | dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4#3 | 3/0.6057774298456438 | 20/0.6 | 0.028373015873015873
+Parent allocation (rank | ID | reserved/allocated proxy tokens | included/excluded chars):
+  1 | dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4 | 6000/1196 | 4618/0
+Excluded source spans: 0
+Generated answer (verbatim):
+- **Uptime:** Larchmont wants **99.995%**; Redwood’s draft offers **99.95%**. [dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4]
+- **Capacity:** Larchmont seeks a **32-GPU A100-class-equivalent reserve**, with an optional **16-GPU burst pool**. A refined capacity plan is still due, so the reserved layout and expected performance remain to be finalized. [dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4]
+- **Maintenance notice:** Larchmont requests **30 days’ advance notice** and quarterly two-hour windows; Redwood’s standard is **14 days** for planned maintenance, so the notice period and feasibility remain unresolved. [dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4]
+- **Credits:** Redwood proposes pro-rata, sliding credits capped at **100% of the monthly fee**. Larchmont wants a tiered schedule tied to downtime and performance below SLA, a cap of **150%**, and faster credit payout; alternative schedules are to be reviewed. [dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4]
+
+============================================================================================
+H8 (heldout): How should the quota enforcement fix classify 429 responses and choose RateLimit headers when fallback routing changes the rejecting limiter?
+Expected parent IDs (evaluation only): dsid_d0c88fbf235240c7b267af2935f97c49
+Reference facts (evaluation only): distinguish quota_exceeded from per-route and concurrency limits; headers from actual rejecting policy bucket; single decision object through response composition
+-- v4_vector --
+Answer grade: PASS; notes: Answers the requested points with source support.
+Document recall: 1.000; unique parents: 5; context proxy tokens: None
+Fact coverage: 4/4; passage coverage: 1/1
+Fact anchors: quota_exceeded=yes; per-route rate limit=yes; RateLimit-*=yes; decision object=yes
+Passage windows: decision object=100%
+Citation validity: valid; cited IDs: dsid_d0c88fbf235240c7b267af2935f97c49
+API response ID/status/incomplete reason: resp_0cf240256ee2864a016b07c4b56bb087d2b1ab4d7e737be9a5/completed/None
+Tokens input/cached/output/reasoning/total: 10797/0/173/0/10970
+Overall latency: 2.147s; API latency: 2.130219999991823s
+Stage latency embedding/retrieval/generation: 0.010s/0.007s/2.130s
+Errors: None
+Retrieved whole documents (rank | ID | similarity):
+  1 | dsid_d0c88fbf235240c7b267af2935f97c49 | 0.708398
+  2 | dsid_617d538c79334f4b9ddfd5c50c05ee4b | 0.425656
+  3 | dsid_49fa5cfd95624dbeb6eaa535f9959470 | 0.422472
+  4 | dsid_1980f45c3fb4455f943a2b030892ae90 | 0.401096
+  5 | dsid_ae455bffe226412c9973991ef2d34a72 | 0.400786
+Excluded source spans: 0
+Generated answer (verbatim):
+Classify the 429 according to the limiter that actually denied the request: a route or concurrency limiter should produce `rate_limited`, while an account-quota denial should produce `quota_exceeded`. If multiple limiters were evaluated, use the rejecting limiter as the source of truth. [dsid_d0c88fbf235240c7b267af2935f97c49]
+
+Generate the error classification and `RateLimit-*` headers from the same rejection decision. This ensures the headers reflect the bucket that rejected the request—even after fallback routing—not an earlier route or account-quota context. Include `Retry-After` when meaningful, such as when available for a route or concurrency limit; otherwise omit it. [dsid_d0c88fbf235240c7b267af2935f97c49]
+
+-- v8_vector --
+Answer grade: PASS; notes: Answers the requested points with source support.
+Document recall: 1.000; unique parents: 1; context proxy tokens: 1935
+Fact coverage: 4/4; passage coverage: 1/1
+Fact anchors: quota_exceeded=yes; per-route rate limit=yes; RateLimit-*=yes; decision object=yes
+Passage windows: decision object=100%
+Citation validity: valid; cited IDs: dsid_d0c88fbf235240c7b267af2935f97c49
+API response ID/status/incomplete reason: resp_058d7aa3e3020e35016b07c4b7ae8c87d2a3ea6c11a9460871/completed/None
+Tokens input/cached/output/reasoning/total: 1853/1850/141/0/1994
+Overall latency: 1.547s; API latency: 1.4394388999789953s
+Stage latency embedding/retrieval/generation: 0.011s/0.097s/1.439s
+Errors: None
+Seed retrieval (rank | parent | chunk | vector rank/similarity | lexical rank/score | RRF score):
+  1 | dsid_d0c88fbf235240c7b267af2935f97c49 | dsid_d0c88fbf235240c7b267af2935f97c49#1 | 1/0.7706088970639952 | None/None | None
+  2 | dsid_d0c88fbf235240c7b267af2935f97c49 | dsid_d0c88fbf235240c7b267af2935f97c49#2 | 2/0.7632245844797056 | None/None | None
+  3 | dsid_d0c88fbf235240c7b267af2935f97c49 | dsid_d0c88fbf235240c7b267af2935f97c49#0 | 3/0.7112513700870222 | None/None | None
+  4 | dsid_d0c88fbf235240c7b267af2935f97c49 | dsid_d0c88fbf235240c7b267af2935f97c49#4 | 4/0.6943460653401509 | None/None | None
+  5 | dsid_d0c88fbf235240c7b267af2935f97c49 | dsid_d0c88fbf235240c7b267af2935f97c49#7 | 5/0.6890359666261753 | None/None | None
+Parent allocation (rank | ID | reserved/allocated proxy tokens | included/excluded chars):
+  1 | dsid_d0c88fbf235240c7b267af2935f97c49 | 6000/1935 | 8049/0
+Excluded source spans: 0
+Generated answer (verbatim):
+Classify the 429 according to the limiter that actually rejected the request: use `rate_limited` for a route or concurrency limiter, and `quota_exceeded` for account quota. If multiple limiters were evaluated, prefer the one that returned deny. [dsid_d0c88fbf235240c7b267af2935f97c49]
+
+Generate the error classification and RateLimit headers from the same rejection-time `RateLimitDecision`. The headers should reflect the rejecting limiter’s bucket—not the pre-fallback route or account-quota context. [dsid_d0c88fbf235240c7b267af2935f97c49]
+
+-- lexical --
+Answer grade: PASS; notes: Answers the requested points with source support.
+Document recall: 1.000; unique parents: 1; context proxy tokens: 1935
+Fact coverage: 4/4; passage coverage: 1/1
+Fact anchors: quota_exceeded=yes; per-route rate limit=yes; RateLimit-*=yes; decision object=yes
+Passage windows: decision object=100%
+Citation validity: valid; cited IDs: dsid_d0c88fbf235240c7b267af2935f97c49
+API response ID/status/incomplete reason: resp_0afe060bf21bbf6a016b07c4b956b887d2af3edd7e27f332be/completed/None
+Tokens input/cached/output/reasoning/total: 1853/1850/150/0/2003
+Overall latency: 1.571s; API latency: 1.389340199995786s
+Stage latency embedding/retrieval/generation: 0.000s/0.181s/1.389s
+Errors: None
+Seed retrieval (rank | parent | chunk | vector rank/similarity | lexical rank/score | RRF score):
+  1 | dsid_d0c88fbf235240c7b267af2935f97c49 | dsid_d0c88fbf235240c7b267af2935f97c49#2 | None/None | 1/3.2 | None
+  2 | dsid_d0c88fbf235240c7b267af2935f97c49 | dsid_d0c88fbf235240c7b267af2935f97c49#7 | None/None | 2/3.2 | None
+  3 | dsid_d0c88fbf235240c7b267af2935f97c49 | dsid_d0c88fbf235240c7b267af2935f97c49#0 | None/None | 3/3.1000001 | None
+  4 | dsid_d0c88fbf235240c7b267af2935f97c49 | dsid_d0c88fbf235240c7b267af2935f97c49#1 | None/None | 4/3.1000001 | None
+  5 | dsid_d0c88fbf235240c7b267af2935f97c49 | dsid_d0c88fbf235240c7b267af2935f97c49#3 | None/None | 5/2.5 | None
+Parent allocation (rank | ID | reserved/allocated proxy tokens | included/excluded chars):
+  1 | dsid_d0c88fbf235240c7b267af2935f97c49 | 6000/1935 | 8049/0
+Excluded source spans: 0
+Generated answer (verbatim):
+Classify the 429 according to the limiter that actually denied the request: use `rate_limited` for a route or concurrency limiter, and `quota_exceeded` for account quota. If multiple limiters were evaluated, prefer the rejecting limiter. [dsid_d0c88fbf235240c7b267af2935f97c49]
+
+Use that same rejection decision to generate the `RateLimit-*` headers, so they describe the bucket that actually rejected the request—not the pre-fallback route or account-quota context. Include `Retry-After` when meaningful; otherwise omit it. [dsid_d0c88fbf235240c7b267af2935f97c49]
+
+-- hybrid_rrf --
+Answer grade: PASS; notes: Answers the requested points with source support.
+Document recall: 1.000; unique parents: 1; context proxy tokens: 1935
+Fact coverage: 4/4; passage coverage: 1/1
+Fact anchors: quota_exceeded=yes; per-route rate limit=yes; RateLimit-*=yes; decision object=yes
+Passage windows: decision object=100%
+Citation validity: valid; cited IDs: dsid_d0c88fbf235240c7b267af2935f97c49
+API response ID/status/incomplete reason: resp_084cbe45e85fa726016b07c4b3d1c887d2bcfe4610ce972446/completed/None
+Tokens input/cached/output/reasoning/total: 1853/0/147/0/2000
+Overall latency: 1.787s; API latency: 1.548208199965302s
+Stage latency embedding/retrieval/generation: 0.009s/0.230s/1.548s
+Errors: None
+Seed retrieval (rank | parent | chunk | vector rank/similarity | lexical rank/score | RRF score):
+  1 | dsid_d0c88fbf235240c7b267af2935f97c49 | dsid_d0c88fbf235240c7b267af2935f97c49#2 | 2/0.7632245844797056 | 1/3.2 | 0.03252247488101534
+  2 | dsid_d0c88fbf235240c7b267af2935f97c49 | dsid_d0c88fbf235240c7b267af2935f97c49#1 | 1/0.7706088970639952 | 4/3.1000001 | 0.032018442622950824
+  3 | dsid_d0c88fbf235240c7b267af2935f97c49 | dsid_d0c88fbf235240c7b267af2935f97c49#0 | 3/0.7112513700870222 | 3/3.1000001 | 0.031746031746031744
+  4 | dsid_d0c88fbf235240c7b267af2935f97c49 | dsid_d0c88fbf235240c7b267af2935f97c49#7 | 5/0.6890359666261753 | 2/3.2 | 0.0315136476426799
+  5 | dsid_d0c88fbf235240c7b267af2935f97c49 | dsid_d0c88fbf235240c7b267af2935f97c49#4 | 4/0.6943460653401509 | 6/2.3 | 0.030776515151515152
+Parent allocation (rank | ID | reserved/allocated proxy tokens | included/excluded chars):
+  1 | dsid_d0c88fbf235240c7b267af2935f97c49 | 6000/1935 | 8049/0
+Excluded source spans: 0
+Generated answer (verbatim):
+Classify the 429 according to the limiter that actually rejected the request: route or concurrency limiter rejections should be `rate_limited`, and account-quota rejections should be `quota_exceeded`. If several limiters were evaluated, use the one that returned deny. [dsid_d0c88fbf235240c7b267af2935f97c49]
+
+Use that same rejection decision to generate the error classification and RateLimit headers. This ensures that after fallback routing, the headers reflect the rejecting limiter’s bucket—not the pre-fallback route or account-quota context. [dsid_d0c88fbf235240c7b267af2935f97c49]
+
+Regression tests: python -m pytest -q -> 29 passed, 1 skipped in 0.80s.

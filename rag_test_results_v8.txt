@@ -1,0 +1,929 @@
+RAG V8 budget-aware multi-document context evaluation
+Rendered: 2026-11-25T20:23:50-05:00
+24 independent API calls: fresh V7 two-neighbor control plus V8 balanced context at 6000 and 8000 embedding-token proxy budgets, across the same eight questions.
+Every strategy uses the unchanged cosine top-5 chunk index, OpenAI answer adapter, generation prompt, pinned embedding, 200/30-token chunking, and 2048 output-token cap.
+V8 groups seed chunks by parent and ranks parents by strongest matching chunk. It admits every seed first, reserves an equal budget share per parent, expands by source-chunk proximity, then allocates surplus by parent rank. Overlap is unioned by source character offset before token counting.
+V8 reads original parent text from Azurite documents-eval and positions from the existing V5 PostgreSQL chunk index. No expected IDs or reference facts enter runtime retrieval or the generation prompt.
+The context budget uses the pinned embedding tokenizer as a deterministic proxy; OpenAI API usage is reported separately. Whole indexed chunks are admitted only when the resulting union fits the budget.
+Corpus SHA-256: f12d4c15982d48e64c280368b0eb30f1ff4c169bde1363f6d4bcdfd91b7b4152; chunk manifest SHA-256: 7a09b655e78508c0f145724b33a9e43d7879176c74b49b2404298b7457be54c7
+V4/V5/V6/V7 report SHA-256: a8cf726f5751c56167885bac7095e18af8507f921a4a3d874d76df896582cad6/12daf3b05ac9f161e08ad1c24438675cdad73fe16dbd820283798485fcd760f9/2e07c829f1c7a676c6610084b894be2c6f3a4ab212f727c2619bc3db2040aa64/b3764689a05775b48a3900663b25ff567660e1410b5487f69ce4cf8f81790bd8
+Embedding: sentence-transformers/all-MiniLM-L6-v2 @ 1110a243fdf4706b3f48f1d95db1a4f5529b4d41; LLM: gpt-6-luna; max_output_tokens=2048; per-hit character cap=12000
+Frozen index: 2532 chunks across 212 parents; max embedding input 231/256 tokens; table size 9461760 bytes.
+Document recall is the fraction of expected parent IDs in selected prompt context. Reference-fact coverage uses the same 32 source anchors as V6/V7; passage coverage requires >=80% of each 400-character window. D4 additionally traces three security-gate facts outside the 32-anchor total.
+Manual PASS requires a correct and complete answer against the requested source facts; PARTIAL has correct content but omits requested facts; FAIL misses or contradicts central facts.
+
+Aggregate comparison
+Historical V4 8/8 strict PASS; input/cached/output/reasoning tokens 73716/30699/2520/0
+Historical V7 neighbor2 6/8 strict PASS; this report uses a fresh control run for comparison.
+neighbor2: strict PASS 6/8; document recall 1.000; reference facts 28/32; passages 9/11; mean unique parents 2.62; input/cached/output/reasoning 22290/22266/2415/0; raw input savings vs V4 69.8%; mean latency 2.860s; excluded source chars 0; valid citations 7/8; completed 8/8; errors 1/8
+balanced6000: strict PASS 7/8; document recall 1.000; reference facts 32/32; passages 11/11; mean unique parents 2.62; input/cached/output/reasoning 32047/16439/2095/0; raw input savings vs V4 56.5%; mean latency 2.773s; excluded source chars 47903; valid citations 8/8; completed 8/8; errors 0/8
+balanced8000: strict PASS 7/8; document recall 1.000; reference facts 32/32; passages 11/11; mean unique parents 2.62; input/cached/output/reasoning 37121/16439/2419/0; raw input savings vs V4 49.6%; mean latency 3.065s; excluded source chars 25316; valid citations 8/8; completed 8/8; errors 0/8
+
+Decision
+No tested strategy reached V4 strict quality (8/8) with >=25% fewer raw input tokens.
+Q3: the two-neighbor control omitted four of six tracked source facts from its prompt; both balanced budgets admitted all six and produced complete answers. The fresh control also cited an unknown source ID, rejected by citation validation.
+D4: the two-neighbor control lacked the network diagram, scoped access list, and KMS proof; both balanced prompts included all three, but the LLM answers omitted them. This remaining D4 failure is answer selection after retrieval, not missing indexed content.
+Both balanced budgets excluded some source text from selected parents, as itemized below; none of the tracked Q3 or D4 facts was excluded. The two-neighbor control's missing facts were outside its fixed expansion window, not caused by its 6000-token budget.
+No default configuration was changed. API latency reflects one observed call per cell; cache behavior and generation variance limit causal precision.
+
+Q3 and D4 evidence-stage investigation
+Q3 source-fact trace:
+  neighbor2: answer grade PARTIAL
+    Availability SLO: 99.8%: evidence in prompt and addressed in answer
+    Cost safety cap: evidence in prompt and addressed in answer
+    Preflight checks (automated): parent seeded; source evidence outside two-neighbor window
+    Vendor SOC2 Type II: parent seeded; source evidence outside two-neighbor window
+    Integration Validation Matrix: parent seeded; source evidence outside two-neighbor window
+    Rollback Procedure (abbreviated): parent seeded; source evidence outside two-neighbor window
+    Review notes: Broad four-category answer with burst SLO and spend cap, but misses source-specific preflight, vendor SOC2/DPA/pen-test artifacts, validation matrix, and vendor rollback; one citation ID is invalid.
+  balanced6000: answer grade PASS
+    Availability SLO: 99.8%: evidence in prompt and addressed in answer
+    Cost safety cap: evidence in prompt and addressed in answer
+    Preflight checks (automated): evidence in prompt and addressed in answer
+    Vendor SOC2 Type II: evidence in prompt and addressed in answer
+    Integration Validation Matrix: evidence in prompt and addressed in answer
+    Rollback Procedure (abbreviated): evidence in prompt and addressed in answer
+    Review notes: Correct and substantive technical preflight/integration tests, security artifacts, spend cap and billing contact, burst SLO/fairness, canary, vendor rollback, and operational ownership across all four categories.
+  balanced8000: answer grade PASS
+    Availability SLO: 99.8%: evidence in prompt and addressed in answer
+    Cost safety cap: evidence in prompt and addressed in answer
+    Preflight checks (automated): evidence in prompt and addressed in answer
+    Vendor SOC2 Type II: evidence in prompt and addressed in answer
+    Integration Validation Matrix: evidence in prompt and addressed in answer
+    Rollback Procedure (abbreviated): evidence in prompt and addressed in answer
+    Review notes: Correct and comprehensive technical, security, billing, and operational requirements, including numeric burst SLOs, vendor artifacts/validation, staged canaries, and rollback.
+D4 source-fact trace:
+  neighbor2: answer grade PARTIAL
+    Vendor SOC2 Type II: evidence in prompt and addressed in answer
+    Data processing agreement (DPA): evidence in prompt and addressed in answer
+    Pen test report or summary (last 12 months): evidence in prompt and addressed in answer
+    Network diagram showing peering and ingress/egress flow: parent seeded; source evidence outside two-neighbor window
+    Access list: issued credentials, service accounts, and scope with TTL and approval stamps: parent seeded; source evidence outside two-neighbor window
+    Key management proof: KMS integration docs and sample encrypt/decrypt workflow: parent seeded; source evidence outside two-neighbor window
+    Review notes: Correct SOC2/equivalent, executed DPA, and 12-month penetration-test or self-attestation rule, but omits required network diagram, scoped access list, and KMS proof from the security gate.
+  balanced6000: answer grade PARTIAL
+    Vendor SOC2 Type II: evidence in prompt and addressed in answer
+    Data processing agreement (DPA): evidence in prompt and addressed in answer
+    Pen test report or summary (last 12 months): evidence in prompt and addressed in answer
+    Network diagram showing peering and ingress/egress flow: evidence in prompt; omitted by LLM answer
+    Access list: issued credentials, service accounts, and scope with TTL and approval stamps: evidence in prompt; omitted by LLM answer
+    Key management proof: KMS integration docs and sample encrypt/decrypt workflow: evidence in prompt; omitted by LLM answer
+    Review notes: Correct SOC2/equivalent, executed DPA, and 12-month penetration-test or self-attestation rule, but omits required network diagram, scoped access list, and KMS proof from the security gate.
+  balanced8000: answer grade PARTIAL
+    Vendor SOC2 Type II: evidence in prompt and addressed in answer
+    Data processing agreement (DPA): evidence in prompt and addressed in answer
+    Pen test report or summary (last 12 months): evidence in prompt and addressed in answer
+    Network diagram showing peering and ingress/egress flow: evidence in prompt; omitted by LLM answer
+    Access list: issued credentials, service accounts, and scope with TTL and approval stamps: evidence in prompt; omitted by LLM answer
+    Key management proof: KMS integration docs and sample encrypt/decrypt workflow: evidence in prompt; omitted by LLM answer
+    Review notes: Correct SOC2/equivalent, executed DPA, and 12-month penetration-test or self-attestation rule, but omits required network diagram, scoped access list, and KMS proof from the security gate.
+
+Per-question observations
+============================================================================================
+Q1: What is the purpose of the perf-canary service, and what performance metrics does it collect?
+Expected parent IDs (evaluation only): dsid_e54ef48bae78474684a957cf613d47d5
+Reference facts (evaluation only): perf-canary is a synthetic inference workload; latency and throughput metrics
+-- neighbor2, proxy budget 6000 --
+Answer grade: PASS; notes: Correct synthetic purpose and latency, throughput, prefill/decode, queue, and batch metrics.
+Document recall: 1.000; unique parent documents: 3; context proxy tokens: 3222/6000
+Reference facts: 4/4; passages: 1/1
+Fact anchors: always-on=yes; p50/p95/p99=yes; tokens/sec=yes; prefill/decode=yes
+Passage windows: p50/p95/p99=100%
+Citation validity: valid; cited IDs: dsid_e54ef48bae78474684a957cf613d47d5
+API response ID: resp_06732ac491bcc507016b07894897c487d290301d007ef89d4a; status: completed; incomplete reason: None
+Tokens input/cached/output/reasoning/total: 2867/2864/113/0/2980
+Overall latency: 2.751s; API latency: 2.395430899981875s
+Stage latency embedding/retrieval/generation: 0.081s/0.275s/2.395s
+Errors: None
+Seed chunks (rank | parent | chunk | similarity | char span):
+  1 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#2 | 0.705124 | 1249:2033
+  2 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#0 | 0.618055 | 0:783
+  3 | dsid_77c10c0717a74b3e8a3d9c110a72ed81 | dsid_77c10c0717a74b3e8a3d9c110a72ed81#2 | 0.575977 | 1348:2074
+  4 | dsid_c26acbe60603443eb3b457abd5d45a98 | dsid_c26acbe60603443eb3b457abd5d45a98#2 | 0.529629 | 1126:1627
+  5 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#7 | 0.526107 | 4711:5476
+Prompt spans (rank | parent | source chars | indexed chunk IDs and token positions):
+  1 | dsid_e54ef48bae78474684a957cf613d47d5 | 0:6972 | dsid_e54ef48bae78474684a957cf613d47d5#0[0:200],dsid_e54ef48bae78474684a957cf613d47d5#1[170:370],dsid_e54ef48bae78474684a957cf613d47d5#2[340:540],dsid_e54ef48bae78474684a957cf613d47d5#3[510:710],dsid_e54ef48bae78474684a957cf613d47d5#4[680:880],dsid_e54ef48bae78474684a957cf613d47d5#5[850:1050],dsid_e54ef48bae78474684a957cf613d47d5#6[1020:1220],dsid_e54ef48bae78474684a957cf613d47d5#7[1190:1390],dsid_e54ef48bae78474684a957cf613d47d5#8[1360:1560],dsid_e54ef48bae78474684a957cf613d47d5#9[1530:1730]
+  2 | dsid_77c10c0717a74b3e8a3d9c110a72ed81 | 0:3414 | dsid_77c10c0717a74b3e8a3d9c110a72ed81#0[0:200],dsid_77c10c0717a74b3e8a3d9c110a72ed81#1[170:370],dsid_77c10c0717a74b3e8a3d9c110a72ed81#2[340:540],dsid_77c10c0717a74b3e8a3d9c110a72ed81#3[510:710],dsid_77c10c0717a74b3e8a3d9c110a72ed81#4[680:880]
+  3 | dsid_c26acbe60603443eb3b457abd5d45a98 | 0:1627 | dsid_c26acbe60603443eb3b457abd5d45a98#0[0:200],dsid_c26acbe60603443eb3b457abd5d45a98#1[170:370],dsid_c26acbe60603443eb3b457abd5d45a98#2[340:487]
+Excluded source spans: 0
+Generated answer (verbatim):
+perf-canary is an always-on synthetic workload that calls internal inference endpoints for a curated set of models. It is intended to measure performance while staying within its overhead budget and avoiding customer data capture or emission. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+It collects p50/p95/p99 latency, tokens per second, prefill/decode performance, queueing time, and batch statistics. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+-- balanced6000, proxy budget 6000 --
+Answer grade: PASS; notes: Correct synthetic purpose and latency, throughput, prefill/decode, queue, and batch metrics.
+Document recall: 1.000; unique parent documents: 3; context proxy tokens: 4966/6000
+Reference facts: 4/4; passages: 1/1
+Fact anchors: always-on=yes; p50/p95/p99=yes; tokens/sec=yes; prefill/decode=yes
+Passage windows: p50/p95/p99=100%
+Citation validity: valid; cited IDs: dsid_e54ef48bae78474684a957cf613d47d5
+API response ID: resp_07b2c5fe4bb1bdeb016b07894a765087d2bb26db50321d48ce; status: completed; incomplete reason: None
+Tokens input/cached/output/reasoning/total: 4378/4375/108/0/4486
+Overall latency: 1.771s; API latency: 1.5383993000141345s
+Stage latency embedding/retrieval/generation: 0.009s/0.224s/1.538s
+Errors: None
+Seed chunks (rank | parent | chunk | similarity | char span):
+  1 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#2 | 0.705124 | 1249:2033
+  2 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#0 | 0.618055 | 0:783
+  3 | dsid_77c10c0717a74b3e8a3d9c110a72ed81 | dsid_77c10c0717a74b3e8a3d9c110a72ed81#2 | 0.575977 | 1348:2074
+  4 | dsid_c26acbe60603443eb3b457abd5d45a98 | dsid_c26acbe60603443eb3b457abd5d45a98#2 | 0.529629 | 1126:1627
+  5 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#7 | 0.526107 | 4711:5476
+Parent allocations (rank | parent | best similarity | seed ranks | reserved/allocated proxy tokens | included/excluded chars | selected chunk IDs):
+  1 | dsid_e54ef48bae78474684a957cf613d47d5 | 0.705124 | 1,2,5 | 2000/3329 | 12894/0 | dsid_e54ef48bae78474684a957cf613d47d5#0,dsid_e54ef48bae78474684a957cf613d47d5#1,dsid_e54ef48bae78474684a957cf613d47d5#2,dsid_e54ef48bae78474684a957cf613d47d5#3,dsid_e54ef48bae78474684a957cf613d47d5#4,dsid_e54ef48bae78474684a957cf613d47d5#5,dsid_e54ef48bae78474684a957cf613d47d5#6,dsid_e54ef48bae78474684a957cf613d47d5#7,dsid_e54ef48bae78474684a957cf613d47d5#8,dsid_e54ef48bae78474684a957cf613d47d5#9,dsid_e54ef48bae78474684a957cf613d47d5#10,dsid_e54ef48bae78474684a957cf613d47d5#11,dsid_e54ef48bae78474684a957cf613d47d5#12,dsid_e54ef48bae78474684a957cf613d47d5#13,dsid_e54ef48bae78474684a957cf613d47d5#14,dsid_e54ef48bae78474684a957cf613d47d5#15,dsid_e54ef48bae78474684a957cf613d47d5#16,dsid_e54ef48bae78474684a957cf613d47d5#17,dsid_e54ef48bae78474684a957cf613d47d5#18
+  2 | dsid_77c10c0717a74b3e8a3d9c110a72ed81 | 0.575977 | 3 | 2000/1121 | 4161/0 | dsid_77c10c0717a74b3e8a3d9c110a72ed81#0,dsid_77c10c0717a74b3e8a3d9c110a72ed81#1,dsid_77c10c0717a74b3e8a3d9c110a72ed81#2,dsid_77c10c0717a74b3e8a3d9c110a72ed81#3,dsid_77c10c0717a74b3e8a3d9c110a72ed81#4,dsid_77c10c0717a74b3e8a3d9c110a72ed81#5,dsid_77c10c0717a74b3e8a3d9c110a72ed81#6
+  3 | dsid_c26acbe60603443eb3b457abd5d45a98 | 0.529629 | 4 | 2000/516 | 1627/0 | dsid_c26acbe60603443eb3b457abd5d45a98#0,dsid_c26acbe60603443eb3b457abd5d45a98#1,dsid_c26acbe60603443eb3b457abd5d45a98#2
+Prompt spans (rank | parent | source chars | indexed chunk IDs and token positions):
+  1 | dsid_e54ef48bae78474684a957cf613d47d5 | 0:12000 | dsid_e54ef48bae78474684a957cf613d47d5#0[0:200],dsid_e54ef48bae78474684a957cf613d47d5#1[170:370],dsid_e54ef48bae78474684a957cf613d47d5#2[340:540],dsid_e54ef48bae78474684a957cf613d47d5#3[510:710],dsid_e54ef48bae78474684a957cf613d47d5#4[680:880],dsid_e54ef48bae78474684a957cf613d47d5#5[850:1050],dsid_e54ef48bae78474684a957cf613d47d5#6[1020:1220],dsid_e54ef48bae78474684a957cf613d47d5#7[1190:1390],dsid_e54ef48bae78474684a957cf613d47d5#8[1360:1560],dsid_e54ef48bae78474684a957cf613d47d5#9[1530:1730],dsid_e54ef48bae78474684a957cf613d47d5#10[1700:1900],dsid_e54ef48bae78474684a957cf613d47d5#11[1870:2070],dsid_e54ef48bae78474684a957cf613d47d5#12[2040:2240],dsid_e54ef48bae78474684a957cf613d47d5#13[2210:2410],dsid_e54ef48bae78474684a957cf613d47d5#14[2380:2580],dsid_e54ef48bae78474684a957cf613d47d5#15[2550:2750],dsid_e54ef48bae78474684a957cf613d47d5#16[2720:2920],dsid_e54ef48bae78474684a957cf613d47d5#17[2890:3090]
+  2 | dsid_e54ef48bae78474684a957cf613d47d5 | 12000:12894 | dsid_e54ef48bae78474684a957cf613d47d5#17[2890:3090],dsid_e54ef48bae78474684a957cf613d47d5#18[3060:3239]
+  3 | dsid_77c10c0717a74b3e8a3d9c110a72ed81 | 0:4161 | dsid_77c10c0717a74b3e8a3d9c110a72ed81#0[0:200],dsid_77c10c0717a74b3e8a3d9c110a72ed81#1[170:370],dsid_77c10c0717a74b3e8a3d9c110a72ed81#2[340:540],dsid_77c10c0717a74b3e8a3d9c110a72ed81#3[510:710],dsid_77c10c0717a74b3e8a3d9c110a72ed81#4[680:880],dsid_77c10c0717a74b3e8a3d9c110a72ed81#5[850:1050],dsid_77c10c0717a74b3e8a3d9c110a72ed81#6[1020:1070]
+  4 | dsid_c26acbe60603443eb3b457abd5d45a98 | 0:1627 | dsid_c26acbe60603443eb3b457abd5d45a98#0[0:200],dsid_c26acbe60603443eb3b457abd5d45a98#1[170:370],dsid_c26acbe60603443eb3b457abd5d45a98#2[340:487]
+Excluded source spans: 0
+Generated answer (verbatim):
+perf-canary is an always-on synthetic workload that calls internal inference endpoints for a curated set of models, helping monitor performance while staying within an overhead budget and avoiding customer data.[dsid_e54ef48bae78474684a957cf613d47d5]
+
+It collects performance metrics including p50/p95/p99 latency, tokens per second, prefill/decode time, queueing time, and batch statistics.[dsid_e54ef48bae78474684a957cf613d47d5]
+
+-- balanced8000, proxy budget 8000 --
+Answer grade: PASS; notes: Correct synthetic purpose and latency, throughput, prefill/decode, queue, and batch metrics.
+Document recall: 1.000; unique parent documents: 3; context proxy tokens: 4966/8000
+Reference facts: 4/4; passages: 1/1
+Fact anchors: always-on=yes; p50/p95/p99=yes; tokens/sec=yes; prefill/decode=yes
+Passage windows: p50/p95/p99=100%
+Citation validity: valid; cited IDs: dsid_e54ef48bae78474684a957cf613d47d5
+API response ID: resp_08c6dcf5a4f23a22016b07894c3da087d2b033b9caab40db47; status: completed; incomplete reason: None
+Tokens input/cached/output/reasoning/total: 4378/4375/110/0/4488
+Overall latency: 1.800s; API latency: 1.568209899996873s
+Stage latency embedding/retrieval/generation: 0.010s/0.222s/1.568s
+Errors: None
+Seed chunks (rank | parent | chunk | similarity | char span):
+  1 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#2 | 0.705124 | 1249:2033
+  2 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#0 | 0.618055 | 0:783
+  3 | dsid_77c10c0717a74b3e8a3d9c110a72ed81 | dsid_77c10c0717a74b3e8a3d9c110a72ed81#2 | 0.575977 | 1348:2074
+  4 | dsid_c26acbe60603443eb3b457abd5d45a98 | dsid_c26acbe60603443eb3b457abd5d45a98#2 | 0.529629 | 1126:1627
+  5 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#7 | 0.526107 | 4711:5476
+Parent allocations (rank | parent | best similarity | seed ranks | reserved/allocated proxy tokens | included/excluded chars | selected chunk IDs):
+  1 | dsid_e54ef48bae78474684a957cf613d47d5 | 0.705124 | 1,2,5 | 2666/3329 | 12894/0 | dsid_e54ef48bae78474684a957cf613d47d5#0,dsid_e54ef48bae78474684a957cf613d47d5#1,dsid_e54ef48bae78474684a957cf613d47d5#2,dsid_e54ef48bae78474684a957cf613d47d5#3,dsid_e54ef48bae78474684a957cf613d47d5#4,dsid_e54ef48bae78474684a957cf613d47d5#5,dsid_e54ef48bae78474684a957cf613d47d5#6,dsid_e54ef48bae78474684a957cf613d47d5#7,dsid_e54ef48bae78474684a957cf613d47d5#8,dsid_e54ef48bae78474684a957cf613d47d5#9,dsid_e54ef48bae78474684a957cf613d47d5#10,dsid_e54ef48bae78474684a957cf613d47d5#11,dsid_e54ef48bae78474684a957cf613d47d5#12,dsid_e54ef48bae78474684a957cf613d47d5#13,dsid_e54ef48bae78474684a957cf613d47d5#14,dsid_e54ef48bae78474684a957cf613d47d5#15,dsid_e54ef48bae78474684a957cf613d47d5#16,dsid_e54ef48bae78474684a957cf613d47d5#17,dsid_e54ef48bae78474684a957cf613d47d5#18
+  2 | dsid_77c10c0717a74b3e8a3d9c110a72ed81 | 0.575977 | 3 | 2666/1121 | 4161/0 | dsid_77c10c0717a74b3e8a3d9c110a72ed81#0,dsid_77c10c0717a74b3e8a3d9c110a72ed81#1,dsid_77c10c0717a74b3e8a3d9c110a72ed81#2,dsid_77c10c0717a74b3e8a3d9c110a72ed81#3,dsid_77c10c0717a74b3e8a3d9c110a72ed81#4,dsid_77c10c0717a74b3e8a3d9c110a72ed81#5,dsid_77c10c0717a74b3e8a3d9c110a72ed81#6
+  3 | dsid_c26acbe60603443eb3b457abd5d45a98 | 0.529629 | 4 | 2666/516 | 1627/0 | dsid_c26acbe60603443eb3b457abd5d45a98#0,dsid_c26acbe60603443eb3b457abd5d45a98#1,dsid_c26acbe60603443eb3b457abd5d45a98#2
+Prompt spans (rank | parent | source chars | indexed chunk IDs and token positions):
+  1 | dsid_e54ef48bae78474684a957cf613d47d5 | 0:12000 | dsid_e54ef48bae78474684a957cf613d47d5#0[0:200],dsid_e54ef48bae78474684a957cf613d47d5#1[170:370],dsid_e54ef48bae78474684a957cf613d47d5#2[340:540],dsid_e54ef48bae78474684a957cf613d47d5#3[510:710],dsid_e54ef48bae78474684a957cf613d47d5#4[680:880],dsid_e54ef48bae78474684a957cf613d47d5#5[850:1050],dsid_e54ef48bae78474684a957cf613d47d5#6[1020:1220],dsid_e54ef48bae78474684a957cf613d47d5#7[1190:1390],dsid_e54ef48bae78474684a957cf613d47d5#8[1360:1560],dsid_e54ef48bae78474684a957cf613d47d5#9[1530:1730],dsid_e54ef48bae78474684a957cf613d47d5#10[1700:1900],dsid_e54ef48bae78474684a957cf613d47d5#11[1870:2070],dsid_e54ef48bae78474684a957cf613d47d5#12[2040:2240],dsid_e54ef48bae78474684a957cf613d47d5#13[2210:2410],dsid_e54ef48bae78474684a957cf613d47d5#14[2380:2580],dsid_e54ef48bae78474684a957cf613d47d5#15[2550:2750],dsid_e54ef48bae78474684a957cf613d47d5#16[2720:2920],dsid_e54ef48bae78474684a957cf613d47d5#17[2890:3090]
+  2 | dsid_e54ef48bae78474684a957cf613d47d5 | 12000:12894 | dsid_e54ef48bae78474684a957cf613d47d5#17[2890:3090],dsid_e54ef48bae78474684a957cf613d47d5#18[3060:3239]
+  3 | dsid_77c10c0717a74b3e8a3d9c110a72ed81 | 0:4161 | dsid_77c10c0717a74b3e8a3d9c110a72ed81#0[0:200],dsid_77c10c0717a74b3e8a3d9c110a72ed81#1[170:370],dsid_77c10c0717a74b3e8a3d9c110a72ed81#2[340:540],dsid_77c10c0717a74b3e8a3d9c110a72ed81#3[510:710],dsid_77c10c0717a74b3e8a3d9c110a72ed81#4[680:880],dsid_77c10c0717a74b3e8a3d9c110a72ed81#5[850:1050],dsid_77c10c0717a74b3e8a3d9c110a72ed81#6[1020:1070]
+  4 | dsid_c26acbe60603443eb3b457abd5d45a98 | 0:1627 | dsid_c26acbe60603443eb3b457abd5d45a98#0[0:200],dsid_c26acbe60603443eb3b457abd5d45a98#1[170:370],dsid_c26acbe60603443eb3b457abd5d45a98#2[340:487]
+Excluded source spans: 0
+Generated answer (verbatim):
+perf-canary is an always-on synthetic workload that calls internal inference endpoints for a curated set of models. It is used to monitor performance while staying within an overhead budget and avoiding customer data. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+It collects p50/p95/p99 latency, tokens per second, prefill/decode performance, queueing time, and batch statistics. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+============================================================================================
+Q2: If the perf-canary service needs to be immediately disabled in production, what steps should the on-call engineer take, and which dashboards should they monitor?
+Expected parent IDs (evaluation only): dsid_e54ef48bae78474684a957cf613d47d5
+Reference facts (evaluation only): production disable options; dashboards and post-disable monitoring
+-- neighbor2, proxy budget 6000 --
+Answer grade: PASS; notes: Correct three disable paths, verification, named dashboards, and incident/overhead follow-up.
+Document recall: 1.000; unique parent documents: 1; context proxy tokens: 3019/6000
+Reference facts: 5/5; passages: 2/2
+Fact anchors: Primary dashboards:=yes; Capacity/overhead=yes; ### D1. Preferred=yes; ### D2. Secondary=yes; ### D3. Last resort=yes
+Passage windows: Primary dashboards:=100%; ## Procedure D=100%
+Citation validity: valid; cited IDs: dsid_e54ef48bae78474684a957cf613d47d5
+API response ID: resp_0252d6c0389619bf016b078953f12087d2b334b49ceefebb22; status: completed; incomplete reason: None
+Tokens input/cached/output/reasoning/total: 2692/2689/371/0/3063
+Overall latency: 3.003s; API latency: 2.9325109999626875s
+Stage latency embedding/retrieval/generation: 0.011s/0.059s/2.933s
+Errors: None
+Seed chunks (rank | parent | chunk | similarity | char span):
+  1 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#2 | 0.719563 | 1249:2033
+  2 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#11 | 0.675112 | 7497:8325
+  3 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#0 | 0.650692 | 0:783
+  4 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#16 | 0.649812 | 10881:11651
+  5 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#9 | 0.635309 | 6048:6972
+Prompt spans (rank | parent | source chars | indexed chunk IDs and token positions):
+  1 | dsid_e54ef48bae78474684a957cf613d47d5 | 0:3449 | dsid_e54ef48bae78474684a957cf613d47d5#0[0:200],dsid_e54ef48bae78474684a957cf613d47d5#1[170:370],dsid_e54ef48bae78474684a957cf613d47d5#2[340:540],dsid_e54ef48bae78474684a957cf613d47d5#3[510:710],dsid_e54ef48bae78474684a957cf613d47d5#4[680:880]
+  2 | dsid_e54ef48bae78474684a957cf613d47d5 | 4711:12894 | dsid_e54ef48bae78474684a957cf613d47d5#7[1190:1390],dsid_e54ef48bae78474684a957cf613d47d5#8[1360:1560],dsid_e54ef48bae78474684a957cf613d47d5#9[1530:1730],dsid_e54ef48bae78474684a957cf613d47d5#10[1700:1900],dsid_e54ef48bae78474684a957cf613d47d5#11[1870:2070],dsid_e54ef48bae78474684a957cf613d47d5#12[2040:2240],dsid_e54ef48bae78474684a957cf613d47d5#13[2210:2410],dsid_e54ef48bae78474684a957cf613d47d5#14[2380:2580],dsid_e54ef48bae78474684a957cf613d47d5#15[2550:2750],dsid_e54ef48bae78474684a957cf613d47d5#16[2720:2920],dsid_e54ef48bae78474684a957cf613d47d5#17[2890:3090],dsid_e54ef48bae78474684a957cf613d47d5#18[3060:3239]
+Excluded source spans: 0
+Generated answer (verbatim):
+1. **Disable it via the control plane**, the preferred and safest option: turn off perf-canary for the affected region. Confirm it has applied by checking for a config-refresh indication such as `targets=0` or `disabled=true` in logs or metrics. Then verify inference-endpoint QPS falls to about zero and metrics stop changing apart from heartbeat/health signals. [dsid_e54ef48bae78474684a957cf613d47d5]
+2. If full disable is unavailable but configuration is reachable, **empty the region’s model allowlist or set the QPS cap to zero**, and verify the request loop stops. [dsid_e54ef48bae78474684a957cf613d47d5]
+3. If the config plane is unavailable or the service is misbehaving, **scale the Deployment to zero** with `kubectl scale deployment/perf-canary --replicas=0`; confirm endpoint QPS counters drop and note in the incident thread why this last resort was needed. [dsid_e54ef48bae78474684a957cf613d47d5]
+4. If the disable is due to privacy or safety concerns, open at least a Sev2 incident and notify Security & Compliance. If it is due to overhead, capture GPU utilization and canary QPS before and after disabling. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+Monitor the **Grafana “Perf Canary – Per Model” dashboard** for latency and tokens/sec, and the **capacity/overhead dashboard** for GPU utilization and canary QPS. Also verify the inference-endpoint QPS counters drop as expected. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+-- balanced6000, proxy budget 6000 --
+Answer grade: PASS; notes: Correct three disable paths, verification, named dashboards, and incident/overhead follow-up.
+Document recall: 1.000; unique parent documents: 1; context proxy tokens: 3329/6000
+Reference facts: 5/5; passages: 2/2
+Fact anchors: Primary dashboards:=yes; Capacity/overhead=yes; ### D1. Preferred=yes; ### D2. Secondary=yes; ### D3. Last resort=yes
+Passage windows: Primary dashboards:=100%; ## Procedure D=100%
+Citation validity: valid; cited IDs: dsid_e54ef48bae78474684a957cf613d47d5
+API response ID: resp_0a8136a20b8c1336016b07894df2e887d2bd4b1c787fa0d7a7; status: completed; incomplete reason: None
+Tokens input/cached/output/reasoning/total: 2968/2965/316/0/3284
+Overall latency: 3.006s; API latency: 2.8781596000189893s
+Stage latency embedding/retrieval/generation: 0.013s/0.115s/2.878s
+Errors: None
+Seed chunks (rank | parent | chunk | similarity | char span):
+  1 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#2 | 0.719563 | 1249:2033
+  2 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#11 | 0.675112 | 7497:8325
+  3 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#0 | 0.650692 | 0:783
+  4 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#16 | 0.649812 | 10881:11651
+  5 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#9 | 0.635309 | 6048:6972
+Parent allocations (rank | parent | best similarity | seed ranks | reserved/allocated proxy tokens | included/excluded chars | selected chunk IDs):
+  1 | dsid_e54ef48bae78474684a957cf613d47d5 | 0.719563 | 1,2,3,4,5 | 6000/3329 | 12894/0 | dsid_e54ef48bae78474684a957cf613d47d5#0,dsid_e54ef48bae78474684a957cf613d47d5#1,dsid_e54ef48bae78474684a957cf613d47d5#2,dsid_e54ef48bae78474684a957cf613d47d5#3,dsid_e54ef48bae78474684a957cf613d47d5#4,dsid_e54ef48bae78474684a957cf613d47d5#5,dsid_e54ef48bae78474684a957cf613d47d5#6,dsid_e54ef48bae78474684a957cf613d47d5#7,dsid_e54ef48bae78474684a957cf613d47d5#8,dsid_e54ef48bae78474684a957cf613d47d5#9,dsid_e54ef48bae78474684a957cf613d47d5#10,dsid_e54ef48bae78474684a957cf613d47d5#11,dsid_e54ef48bae78474684a957cf613d47d5#12,dsid_e54ef48bae78474684a957cf613d47d5#13,dsid_e54ef48bae78474684a957cf613d47d5#14,dsid_e54ef48bae78474684a957cf613d47d5#15,dsid_e54ef48bae78474684a957cf613d47d5#16,dsid_e54ef48bae78474684a957cf613d47d5#17,dsid_e54ef48bae78474684a957cf613d47d5#18
+Prompt spans (rank | parent | source chars | indexed chunk IDs and token positions):
+  1 | dsid_e54ef48bae78474684a957cf613d47d5 | 0:12000 | dsid_e54ef48bae78474684a957cf613d47d5#0[0:200],dsid_e54ef48bae78474684a957cf613d47d5#1[170:370],dsid_e54ef48bae78474684a957cf613d47d5#2[340:540],dsid_e54ef48bae78474684a957cf613d47d5#3[510:710],dsid_e54ef48bae78474684a957cf613d47d5#4[680:880],dsid_e54ef48bae78474684a957cf613d47d5#5[850:1050],dsid_e54ef48bae78474684a957cf613d47d5#6[1020:1220],dsid_e54ef48bae78474684a957cf613d47d5#7[1190:1390],dsid_e54ef48bae78474684a957cf613d47d5#8[1360:1560],dsid_e54ef48bae78474684a957cf613d47d5#9[1530:1730],dsid_e54ef48bae78474684a957cf613d47d5#10[1700:1900],dsid_e54ef48bae78474684a957cf613d47d5#11[1870:2070],dsid_e54ef48bae78474684a957cf613d47d5#12[2040:2240],dsid_e54ef48bae78474684a957cf613d47d5#13[2210:2410],dsid_e54ef48bae78474684a957cf613d47d5#14[2380:2580],dsid_e54ef48bae78474684a957cf613d47d5#15[2550:2750],dsid_e54ef48bae78474684a957cf613d47d5#16[2720:2920],dsid_e54ef48bae78474684a957cf613d47d5#17[2890:3090]
+  2 | dsid_e54ef48bae78474684a957cf613d47d5 | 12000:12894 | dsid_e54ef48bae78474684a957cf613d47d5#17[2890:3090],dsid_e54ef48bae78474684a957cf613d47d5#18[3060:3239]
+Excluded source spans: 0
+Generated answer (verbatim):
+1. **Disable it through the control plane first:** set perf-canary to disabled for the affected region, then confirm it picked up the change (for example, a `targets=0` or `disabled=true` indication). Verify inference-endpoint QPS falls to about zero and metrics stop changing except for heartbeat/health. [dsid_e54ef48bae78474684a957cf613d47d5]
+2. **If that isn’t available but config is reachable,** empty the region’s model allowlist or set its QPS cap to zero, then verify the request loop stops. **If config is unavailable or the service is misbehaving,** scale the Deployment to zero and confirm endpoint QPS counters drop; note in the incident thread why this last resort was needed. [dsid_e54ef48bae78474684a957cf613d47d5]
+3. **If privacy or safety may be at risk,** open a Sev2 incident at minimum and notify Security & Compliance. If overhead prompted the disable, capture GPU utilization and canary QPS before and after. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+Monitor the **“Perf Canary – Per Model” Grafana dashboard** for latency (p95 and related breakdowns) and tokens/sec, and the **capacity/overhead dashboards** for GPU utilization and canary QPS. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+-- balanced8000, proxy budget 8000 --
+Answer grade: PASS; notes: Correct three disable paths, verification, named dashboards, and incident/overhead follow-up.
+Document recall: 1.000; unique parent documents: 1; context proxy tokens: 3329/8000
+Reference facts: 5/5; passages: 2/2
+Fact anchors: Primary dashboards:=yes; Capacity/overhead=yes; ### D1. Preferred=yes; ### D2. Secondary=yes; ### D3. Last resort=yes
+Passage windows: Primary dashboards:=100%; ## Procedure D=100%
+Citation validity: valid; cited IDs: dsid_e54ef48bae78474684a957cf613d47d5
+API response ID: resp_03a893d1e81260ca016b078950fd0887d2bb76769f5acb3fcb; status: completed; incomplete reason: None
+Tokens input/cached/output/reasoning/total: 2968/2965/313/0/3281
+Overall latency: 3.050s; API latency: 2.909930399968289s
+Stage latency embedding/retrieval/generation: 0.013s/0.128s/2.910s
+Errors: None
+Seed chunks (rank | parent | chunk | similarity | char span):
+  1 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#2 | 0.719563 | 1249:2033
+  2 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#11 | 0.675112 | 7497:8325
+  3 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#0 | 0.650692 | 0:783
+  4 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#16 | 0.649812 | 10881:11651
+  5 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#9 | 0.635309 | 6048:6972
+Parent allocations (rank | parent | best similarity | seed ranks | reserved/allocated proxy tokens | included/excluded chars | selected chunk IDs):
+  1 | dsid_e54ef48bae78474684a957cf613d47d5 | 0.719563 | 1,2,3,4,5 | 8000/3329 | 12894/0 | dsid_e54ef48bae78474684a957cf613d47d5#0,dsid_e54ef48bae78474684a957cf613d47d5#1,dsid_e54ef48bae78474684a957cf613d47d5#2,dsid_e54ef48bae78474684a957cf613d47d5#3,dsid_e54ef48bae78474684a957cf613d47d5#4,dsid_e54ef48bae78474684a957cf613d47d5#5,dsid_e54ef48bae78474684a957cf613d47d5#6,dsid_e54ef48bae78474684a957cf613d47d5#7,dsid_e54ef48bae78474684a957cf613d47d5#8,dsid_e54ef48bae78474684a957cf613d47d5#9,dsid_e54ef48bae78474684a957cf613d47d5#10,dsid_e54ef48bae78474684a957cf613d47d5#11,dsid_e54ef48bae78474684a957cf613d47d5#12,dsid_e54ef48bae78474684a957cf613d47d5#13,dsid_e54ef48bae78474684a957cf613d47d5#14,dsid_e54ef48bae78474684a957cf613d47d5#15,dsid_e54ef48bae78474684a957cf613d47d5#16,dsid_e54ef48bae78474684a957cf613d47d5#17,dsid_e54ef48bae78474684a957cf613d47d5#18
+Prompt spans (rank | parent | source chars | indexed chunk IDs and token positions):
+  1 | dsid_e54ef48bae78474684a957cf613d47d5 | 0:12000 | dsid_e54ef48bae78474684a957cf613d47d5#0[0:200],dsid_e54ef48bae78474684a957cf613d47d5#1[170:370],dsid_e54ef48bae78474684a957cf613d47d5#2[340:540],dsid_e54ef48bae78474684a957cf613d47d5#3[510:710],dsid_e54ef48bae78474684a957cf613d47d5#4[680:880],dsid_e54ef48bae78474684a957cf613d47d5#5[850:1050],dsid_e54ef48bae78474684a957cf613d47d5#6[1020:1220],dsid_e54ef48bae78474684a957cf613d47d5#7[1190:1390],dsid_e54ef48bae78474684a957cf613d47d5#8[1360:1560],dsid_e54ef48bae78474684a957cf613d47d5#9[1530:1730],dsid_e54ef48bae78474684a957cf613d47d5#10[1700:1900],dsid_e54ef48bae78474684a957cf613d47d5#11[1870:2070],dsid_e54ef48bae78474684a957cf613d47d5#12[2040:2240],dsid_e54ef48bae78474684a957cf613d47d5#13[2210:2410],dsid_e54ef48bae78474684a957cf613d47d5#14[2380:2580],dsid_e54ef48bae78474684a957cf613d47d5#15[2550:2750],dsid_e54ef48bae78474684a957cf613d47d5#16[2720:2920],dsid_e54ef48bae78474684a957cf613d47d5#17[2890:3090]
+  2 | dsid_e54ef48bae78474684a957cf613d47d5 | 12000:12894 | dsid_e54ef48bae78474684a957cf613d47d5#17[2890:3090],dsid_e54ef48bae78474684a957cf613d47d5#18[3060:3239]
+Excluded source spans: 0
+Generated answer (verbatim):
+1. **Disable it through the control plane first:** set perf-canary to disabled for the affected region, then confirm it acknowledges the change (for example, a `targets=0` or `disabled=true` indication). Verify inference-endpoint QPS drops to about zero and metrics stop changing except for heartbeat/health. [dsid_e54ef48bae78474684a957cf613d47d5]
+2. **If that is unavailable**, empty the region’s model allowlist or set its QPS cap to zero, and verify the request loop stops. If the config plane is unavailable or the service is misbehaving, **scale the Deployment to zero** with `kubectl scale deployment/perf-canary --replicas=0`; confirm endpoint QPS drops and explain the last-resort action in the incident thread. [dsid_e54ef48bae78474684a957cf613d47d5]
+3. **If the concern is privacy or safety**, open at least a Sev2 incident and notify Security & Compliance. If the cause is overhead, capture before-and-after GPU utilization and canary QPS. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+Monitor the **Grafana “Perf Canary – Per Model”** dashboard for performance metrics, and the **capacity/overhead dashboard** for GPU utilization and canary QPS counters. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+============================================================================================
+Q3: We are onboarding an enterprise customer who requires cross-account GPU bursting and third-party vendor integration. What technical, security, billing, and operational requirements must be addressed before production deployment?
+Expected parent IDs (evaluation only): dsid_229dd48e9b1d466a81ebaffe3ec84469, dsid_aeb0022d62bc43beb6549ba92e5655eb
+Reference facts (evaluation only): technical; security; billing; operational requirements
+-- neighbor2, proxy budget 6000 --
+Answer grade: PARTIAL; notes: Broad four-category answer with burst SLO and spend cap, but misses source-specific preflight, vendor SOC2/DPA/pen-test artifacts, validation matrix, and vendor rollback; one citation ID is invalid.
+Document recall: 1.000; unique parent documents: 4; context proxy tokens: 3529/6000
+Reference facts: 2/6; passages: 1/3
+Fact anchors: Availability SLO: 99.8%=yes; Cost safety cap:=yes; Preflight checks (automated):=NO; Vendor SOC2 Type II=NO; Integration Validation Matrix=NO; Rollback Procedure (abbreviated)=NO
+Passage windows: SLO contract (high level):=100%; Security Artifacts (deliverables)=9%; Rollback Procedure (abbreviated)=0%
+Citation validity: invalid: Answer cited documents absent from retrieval: ['dsid_aeb0022d62bc43beb6549ba0c789d9fe']; cited IDs: dsid_229dd48e9b1d466a81ebaffe3ec84469, dsid_8af01878fb504132b36f129953e25dd9, dsid_aeb0022d62bc43beb6549ba0c789d9fe, dsid_aeb0022d62bc43beb6549ba92e5655eb, dsid_e3f4e99bbafe437a93ebfba0c789d9fe
+API response ID: resp_0b46606631dde643016b0789627e1887d2b12e7689cab0ae34; status: completed; incomplete reason: None
+Tokens input/cached/output/reasoning/total: 3059/3056/1462/0/4521
+Overall latency: 9.903s; API latency: 9.603911900019739s
+Stage latency embedding/retrieval/generation: 0.010s/0.289s/9.604s
+Errors: Answer cited documents absent from retrieval: ['dsid_aeb0022d62bc43beb6549ba0c789d9fe']
+Seed chunks (rank | parent | chunk | similarity | char span):
+  1 | dsid_229dd48e9b1d466a81ebaffe3ec84469 | dsid_229dd48e9b1d466a81ebaffe3ec84469#0 | 0.617985 | 0:946
+  2 | dsid_8af01878fb504132b36f129953e25dd9 | dsid_8af01878fb504132b36f129953e25dd9#15 | 0.590073 | 8757:9372
+  3 | dsid_aeb0022d62bc43beb6549ba92e5655eb | dsid_aeb0022d62bc43beb6549ba92e5655eb#0 | 0.589014 | 0:999
+  4 | dsid_229dd48e9b1d466a81ebaffe3ec84469 | dsid_229dd48e9b1d466a81ebaffe3ec84469#13 | 0.581830 | 9058:9661
+  5 | dsid_e3f4e99bbafe437a93ebfba0c789d9fe | dsid_e3f4e99bbafe437a93ebfba0c789d9fe#15 | 0.580519 | 10466:11258
+Prompt spans (rank | parent | source chars | indexed chunk IDs and token positions):
+  1 | dsid_229dd48e9b1d466a81ebaffe3ec84469 | 0:2243 | dsid_229dd48e9b1d466a81ebaffe3ec84469#0[0:200],dsid_229dd48e9b1d466a81ebaffe3ec84469#1[170:370],dsid_229dd48e9b1d466a81ebaffe3ec84469#2[340:540]
+  2 | dsid_229dd48e9b1d466a81ebaffe3ec84469 | 7919:9661 | dsid_229dd48e9b1d466a81ebaffe3ec84469#11[1870:2070],dsid_229dd48e9b1d466a81ebaffe3ec84469#12[2040:2240],dsid_229dd48e9b1d466a81ebaffe3ec84469#13[2210:2357]
+  3 | dsid_8af01878fb504132b36f129953e25dd9 | 7467:10493 | dsid_8af01878fb504132b36f129953e25dd9#13[2210:2410],dsid_8af01878fb504132b36f129953e25dd9#14[2380:2580],dsid_8af01878fb504132b36f129953e25dd9#15[2550:2750],dsid_8af01878fb504132b36f129953e25dd9#16[2720:2920],dsid_8af01878fb504132b36f129953e25dd9#17[2890:3090]
+  4 | dsid_aeb0022d62bc43beb6549ba92e5655eb | 0:2534 | dsid_aeb0022d62bc43beb6549ba92e5655eb#0[0:200],dsid_aeb0022d62bc43beb6549ba92e5655eb#1[170:370],dsid_aeb0022d62bc43beb6549ba92e5655eb#2[340:540]
+  5 | dsid_e3f4e99bbafe437a93ebfba0c789d9fe | 9011:12609 | dsid_e3f4e99bbafe437a93ebfba0c789d9fe#13[2210:2410],dsid_e3f4e99bbafe437a93ebfba0c789d9fe#14[2380:2580],dsid_e3f4e99bbafe437a93ebfba0c789d9fe#15[2550:2750],dsid_e3f4e99bbafe437a93ebfba0c789d9fe#16[2720:2920],dsid_e3f4e99bbafe437a93ebfba0c789d9fe#17[2890:3090]
+Excluded source spans: 0
+Generated answer (verbatim):
+Before production, address the following. Some items are requirements in the burst contract; others are acceptance criteria or recommended checks for vendor onboarding.
+
+**Technical and integration**
+- Complete the burst enrollment preflight and submit an enrollment PR using the GPU-burst IaC module. Validate the borrower/lender policy and narrowly scoped trust setup; the documented borrower role trusts only the lender control-plane principal and limits permissions to the listed audit, read-only instance-description, and metrics actions. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- Test the burst path against its SLOs: at least 99.8% request success over a rolling 30 days; burst-request P95 latency no more than 1.5× local-pool P95 for the same model class; and lender capacity reserved at least 20% for local commits, with burst saturation capped at 80%. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- For vendor integrations, confirm the required interfaces and telemetry are implemented and exercised. The adapter checklist includes `/health`, `/capabilities`, `/infer` with `budget_ms` and `fidelity_hint`, telemetry submission, authentication and credential rotation, and uploaded performance reports. [dsid_8af01878fb504132b36f129953e25dd9]
+- Gate rollout with CI artifacts and tests. An adapter variant must not exceed 5% production traffic unless its p90 latency is within 2× its advertised capacity-hint p90 and its fidelity delta is within configured tolerance; required artifacts include performance, fidelity, telemetry-verification, and signed security-checklist outputs. [dsid_8af01878fb504132b36f129953e25dd9]
+- Use canaries and require rollback capability for regressions; the adapter playbook specifies staged rollout and automated rollback, while the burst document calls for canary and rollback requirements when allocation or billing behavior changes. [dsid_8af01878fb504132b36f129953e25dd9] [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+
+**Security and access**
+- Before vendor technical work, verify the executed contract authorizes vendor access and data handling, and confirms the approved data classification. The vendor should submit an access request with IP ranges, hostnames, SSH keys or public certificates, expected egress, and data types. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- Complete and verify required security artifacts and access reviews. The playbook sets a target of verifying required artifacts within 10 business days of an evidence request; it also says this playbook does not replace security questionnaires or legal NDAs. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- Coordinate network and identity integration, including applicable SSO, SCIM, KMS, VPC peering, and firewall work. The playbook assigns networking and ingress responsibilities to SRE/Platform and calls for defined vendor contacts and escalation paths. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- For burst access, keep trust scoped to the lender control-plane principal and permissions restricted as documented; do not assume the example policy authorizes broader access. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+
+**Billing and cost controls**
+- Require each borrower to set a daily burst spend cap. The cross-account router must enforce a hard stop at the cap plus a 10% buffer. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- Validate spend-cap enforcement through the cost-exporter and billing-allocator signals, and establish who handles billing issues; the documented owner is finance plus infrastructure, and unclear billing items are directed to finance-billing@redwood.internal. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- For vendor adapters, account for billing/crediting signals and validate adapter telemetry against Redwood edge sampling; the adapter document identifies metric mismatch or billing fraud as a risk and calls for signed metrics batches. [dsid_8af01878fb504132b36f129953e25dd9]
+- Agree commercial and contractual details with the customer and vendor, including applicable SLAs, pricing/minimums, and data-handling terms. The supplied materials do not specify one universal enterprise billing contract, so the exact terms are not known from these documents. [dsid_aeb0022d62bc43beb6549ba92e5655eb] [dsid_e3f4e99bbafe437a93ebfba0c789d9fe]
+
+**Operations and production acceptance**
+- Instrument and alert on burst request failures, burst latency, spend-cap enforcement, and pool saturation. The example burst alerts include failures above 1% over 10 minutes and burst P95 above 1.5× local P95, with throttle/notify or canary rollback responses. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- Assign operational owners: GPU Fleet and Capacity for burst policy/allocator, Eng Platform for CI and metrics, Cloud Accounts and Networking for egress/NAT, Runtime for adapter integration/routing/policy, and Observability/Eng Platform for telemetry and alerting. [dsid_229dd48e9b1d466a81ebaffe3ec84469] [dsid_8af01878fb504132b36f129953e25dd9]
+- Prepare runbooks for burst denial, egress exhaustion, billing disputes, and vendor remediation/escalation; the burst document explicitly calls for operator runbooks for its common failures, and the vendor playbook defines cross-team escalation flows. [dsid_229dd48e9b1d466a81ebaffe3ec84469] [dsid_aeb0022d62bc43beb6549ba0c789d9fe]
+- For customer-facing onboarding acceptance, the vendor playbook gives a 6–8 week standard-integration runway, 95% telemetry completeness at canary, and a target of less than 1% p95 error rate for tenant API calls over the first 72 hours after cutover. Confirm these targets are appropriate for this deployment. [dsid_aeb0022d62bc43beb6549ba0c789d9fe]
+- Ensure the rollout has monitoring, canary evidence, rollback steps, and named contacts before enabling production traffic. The documents do not provide a single combined production sign-off checklist for this exact combination of bursting and vendor integration. [dsid_229dd48e9b1d466a81ebaffe3ec84469] [dsid_8af01878fb504132b36f129953e25dd9]
+
+-- balanced6000, proxy budget 6000 --
+Answer grade: PASS; notes: Correct and substantive technical preflight/integration tests, security artifacts, spend cap and billing contact, burst SLO/fairness, canary, vendor rollback, and operational ownership across all four categories.
+Document recall: 1.000; unique parent documents: 4; context proxy tokens: 5977/6000
+Reference facts: 6/6; passages: 3/3
+Fact anchors: Availability SLO: 99.8%=yes; Cost safety cap:=yes; Preflight checks (automated):=yes; Vendor SOC2 Type II=yes; Integration Validation Matrix=yes; Rollback Procedure (abbreviated)=yes
+Passage windows: SLO contract (high level):=100%; Security Artifacts (deliverables)=100%; Rollback Procedure (abbreviated)=100%
+Citation validity: valid; cited IDs: dsid_229dd48e9b1d466a81ebaffe3ec84469, dsid_aeb0022d62bc43beb6549ba92e5655eb
+API response ID: resp_0178e0de162e4fdd016b07896c717487d2bc0c1ab65b7c9e33; status: completed; incomplete reason: None
+Tokens input/cached/output/reasoning/total: 5123/0/1179/0/6302
+Overall latency: 8.713s; API latency: 8.350039099983405s
+Stage latency embedding/retrieval/generation: 0.013s/0.350s/8.350s
+Errors: None
+Seed chunks (rank | parent | chunk | similarity | char span):
+  1 | dsid_229dd48e9b1d466a81ebaffe3ec84469 | dsid_229dd48e9b1d466a81ebaffe3ec84469#0 | 0.617985 | 0:946
+  2 | dsid_8af01878fb504132b36f129953e25dd9 | dsid_8af01878fb504132b36f129953e25dd9#15 | 0.590073 | 8757:9372
+  3 | dsid_aeb0022d62bc43beb6549ba92e5655eb | dsid_aeb0022d62bc43beb6549ba92e5655eb#0 | 0.589014 | 0:999
+  4 | dsid_229dd48e9b1d466a81ebaffe3ec84469 | dsid_229dd48e9b1d466a81ebaffe3ec84469#13 | 0.581830 | 9058:9661
+  5 | dsid_e3f4e99bbafe437a93ebfba0c789d9fe | dsid_e3f4e99bbafe437a93ebfba0c789d9fe#15 | 0.580519 | 10466:11258
+Parent allocations (rank | parent | best similarity | seed ranks | reserved/allocated proxy tokens | included/excluded chars | selected chunk IDs):
+  1 | dsid_229dd48e9b1d466a81ebaffe3ec84469 | 0.617985 | 1,4 | 1500/1617 | 6147/3514 | dsid_229dd48e9b1d466a81ebaffe3ec84469#0,dsid_229dd48e9b1d466a81ebaffe3ec84469#1,dsid_229dd48e9b1d466a81ebaffe3ec84469#2,dsid_229dd48e9b1d466a81ebaffe3ec84469#3,dsid_229dd48e9b1d466a81ebaffe3ec84469#4,dsid_229dd48e9b1d466a81ebaffe3ec84469#10,dsid_229dd48e9b1d466a81ebaffe3ec84469#11,dsid_229dd48e9b1d466a81ebaffe3ec84469#12,dsid_229dd48e9b1d466a81ebaffe3ec84469#13
+  2 | dsid_8af01878fb504132b36f129953e25dd9 | 0.590073 | 2 | 1500/1501 | 4806/5909 | dsid_8af01878fb504132b36f129953e25dd9#10,dsid_8af01878fb504132b36f129953e25dd9#11,dsid_8af01878fb504132b36f129953e25dd9#12,dsid_8af01878fb504132b36f129953e25dd9#13,dsid_8af01878fb504132b36f129953e25dd9#14,dsid_8af01878fb504132b36f129953e25dd9#15,dsid_8af01878fb504132b36f129953e25dd9#16,dsid_8af01878fb504132b36f129953e25dd9#17,dsid_8af01878fb504132b36f129953e25dd9#18
+  3 | dsid_aeb0022d62bc43beb6549ba92e5655eb | 0.589014 | 3 | 1500/1597 | 6440/2976 | dsid_aeb0022d62bc43beb6549ba92e5655eb#0,dsid_aeb0022d62bc43beb6549ba92e5655eb#1,dsid_aeb0022d62bc43beb6549ba92e5655eb#2,dsid_aeb0022d62bc43beb6549ba92e5655eb#3,dsid_aeb0022d62bc43beb6549ba92e5655eb#4,dsid_aeb0022d62bc43beb6549ba92e5655eb#5,dsid_aeb0022d62bc43beb6549ba92e5655eb#6,dsid_aeb0022d62bc43beb6549ba92e5655eb#7,dsid_aeb0022d62bc43beb6549ba92e5655eb#8
+  4 | dsid_e3f4e99bbafe437a93ebfba0c789d9fe | 0.580519 | 5 | 1500/1262 | 4972/12346 | dsid_e3f4e99bbafe437a93ebfba0c789d9fe#12,dsid_e3f4e99bbafe437a93ebfba0c789d9fe#13,dsid_e3f4e99bbafe437a93ebfba0c789d9fe#14,dsid_e3f4e99bbafe437a93ebfba0c789d9fe#15,dsid_e3f4e99bbafe437a93ebfba0c789d9fe#16,dsid_e3f4e99bbafe437a93ebfba0c789d9fe#17,dsid_e3f4e99bbafe437a93ebfba0c789d9fe#18
+Prompt spans (rank | parent | source chars | indexed chunk IDs and token positions):
+  1 | dsid_229dd48e9b1d466a81ebaffe3ec84469 | 0:3708 | dsid_229dd48e9b1d466a81ebaffe3ec84469#0[0:200],dsid_229dd48e9b1d466a81ebaffe3ec84469#1[170:370],dsid_229dd48e9b1d466a81ebaffe3ec84469#2[340:540],dsid_229dd48e9b1d466a81ebaffe3ec84469#3[510:710],dsid_229dd48e9b1d466a81ebaffe3ec84469#4[680:880]
+  2 | dsid_229dd48e9b1d466a81ebaffe3ec84469 | 7222:9661 | dsid_229dd48e9b1d466a81ebaffe3ec84469#10[1700:1900],dsid_229dd48e9b1d466a81ebaffe3ec84469#11[1870:2070],dsid_229dd48e9b1d466a81ebaffe3ec84469#12[2040:2240],dsid_229dd48e9b1d466a81ebaffe3ec84469#13[2210:2357]
+  3 | dsid_8af01878fb504132b36f129953e25dd9 | 5909:10715 | dsid_8af01878fb504132b36f129953e25dd9#10[1700:1900],dsid_8af01878fb504132b36f129953e25dd9#11[1870:2070],dsid_8af01878fb504132b36f129953e25dd9#12[2040:2240],dsid_8af01878fb504132b36f129953e25dd9#13[2210:2410],dsid_8af01878fb504132b36f129953e25dd9#14[2380:2580],dsid_8af01878fb504132b36f129953e25dd9#15[2550:2750],dsid_8af01878fb504132b36f129953e25dd9#16[2720:2920],dsid_8af01878fb504132b36f129953e25dd9#17[2890:3090],dsid_8af01878fb504132b36f129953e25dd9#18[3060:3158]
+  4 | dsid_aeb0022d62bc43beb6549ba92e5655eb | 0:6440 | dsid_aeb0022d62bc43beb6549ba92e5655eb#0[0:200],dsid_aeb0022d62bc43beb6549ba92e5655eb#1[170:370],dsid_aeb0022d62bc43beb6549ba92e5655eb#2[340:540],dsid_aeb0022d62bc43beb6549ba92e5655eb#3[510:710],dsid_aeb0022d62bc43beb6549ba92e5655eb#4[680:880],dsid_aeb0022d62bc43beb6549ba92e5655eb#5[850:1050],dsid_aeb0022d62bc43beb6549ba92e5655eb#6[1020:1220],dsid_aeb0022d62bc43beb6549ba92e5655eb#7[1190:1390],dsid_aeb0022d62bc43beb6549ba92e5655eb#8[1360:1560]
+  5 | dsid_e3f4e99bbafe437a93ebfba0c789d9fe | 8287:13259 | dsid_e3f4e99bbafe437a93ebfba0c789d9fe#12[2040:2240],dsid_e3f4e99bbafe437a93ebfba0c789d9fe#13[2210:2410],dsid_e3f4e99bbafe437a93ebfba0c789d9fe#14[2380:2580],dsid_e3f4e99bbafe437a93ebfba0c789d9fe#15[2550:2750],dsid_e3f4e99bbafe437a93ebfba0c789d9fe#16[2720:2920],dsid_e3f4e99bbafe437a93ebfba0c789d9fe#17[2890:3090],dsid_e3f4e99bbafe437a93ebfba0c789d9fe#18[3060:3260]
+Excluded source spans: 5
+  dsid_229dd48e9b1d466a81ebaffe3ec84469 | 3708:7222 | context_token_budget | estimated proxy tokens 860 | indexed chunks dsid_229dd48e9b1d466a81ebaffe3ec84469#5,dsid_229dd48e9b1d466a81ebaffe3ec84469#6,dsid_229dd48e9b1d466a81ebaffe3ec84469#7,dsid_229dd48e9b1d466a81ebaffe3ec84469#8,dsid_229dd48e9b1d466a81ebaffe3ec84469#9
+  dsid_8af01878fb504132b36f129953e25dd9 | 0:5909 | context_token_budget | estimated proxy tokens 1743 | indexed chunks dsid_8af01878fb504132b36f129953e25dd9#0,dsid_8af01878fb504132b36f129953e25dd9#1,dsid_8af01878fb504132b36f129953e25dd9#2,dsid_8af01878fb504132b36f129953e25dd9#3,dsid_8af01878fb504132b36f129953e25dd9#4,dsid_8af01878fb504132b36f129953e25dd9#5,dsid_8af01878fb504132b36f129953e25dd9#6,dsid_8af01878fb504132b36f129953e25dd9#7,dsid_8af01878fb504132b36f129953e25dd9#8,dsid_8af01878fb504132b36f129953e25dd9#9
+  dsid_aeb0022d62bc43beb6549ba92e5655eb | 6440:9416 | context_token_budget | estimated proxy tokens 810 | indexed chunks dsid_aeb0022d62bc43beb6549ba92e5655eb#9,dsid_aeb0022d62bc43beb6549ba92e5655eb#10,dsid_aeb0022d62bc43beb6549ba92e5655eb#11,dsid_aeb0022d62bc43beb6549ba92e5655eb#12,dsid_aeb0022d62bc43beb6549ba92e5655eb#13
+  dsid_e3f4e99bbafe437a93ebfba0c789d9fe | 0:8287 | context_token_budget | estimated proxy tokens 2082 | indexed chunks dsid_e3f4e99bbafe437a93ebfba0c789d9fe#0,dsid_e3f4e99bbafe437a93ebfba0c789d9fe#1,dsid_e3f4e99bbafe437a93ebfba0c789d9fe#2,dsid_e3f4e99bbafe437a93ebfba0c789d9fe#3,dsid_e3f4e99bbafe437a93ebfba0c789d9fe#4,dsid_e3f4e99bbafe437a93ebfba0c789d9fe#5,dsid_e3f4e99bbafe437a93ebfba0c789d9fe#6,dsid_e3f4e99bbafe437a93ebfba0c789d9fe#7,dsid_e3f4e99bbafe437a93ebfba0c789d9fe#8,dsid_e3f4e99bbafe437a93ebfba0c789d9fe#9,dsid_e3f4e99bbafe437a93ebfba0c789d9fe#10,dsid_e3f4e99bbafe437a93ebfba0c789d9fe#11
+  dsid_e3f4e99bbafe437a93ebfba0c789d9fe | 13259:17318 | context_token_budget | estimated proxy tokens 1116 | indexed chunks dsid_e3f4e99bbafe437a93ebfba0c789d9fe#19,dsid_e3f4e99bbafe437a93ebfba0c789d9fe#20,dsid_e3f4e99bbafe437a93ebfba0c789d9fe#21,dsid_e3f4e99bbafe437a93ebfba0c789d9fe#22,dsid_e3f4e99bbafe437a93ebfba0c789d9fe#23,dsid_e3f4e99bbafe437a93ebfba0c789d9fe#24,dsid_e3f4e99bbafe437a93ebfba0c789d9fe#25
+Generated answer (verbatim):
+Before production, address both the **cross-account GPU burst enrollment** requirements and the **enterprise vendor-integration** gates. The supplied documents do not define one unified process for combining them, so treat these as requirements from the two applicable playbooks.
+
+### Technical
+- **Burst enrollment:** Enroll the borrower through the `redwood-gpu-burst-enroll` IaC module and pass the CI preflight: a clean Terraform plan, successful lender-side role assumption, borrower-to-lender egress probe under 200 ms, configured cost cap and billing contact, and 100-request smoke test validating prefix caching and KV fill. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- Provide the required IAM template and network-check manifest, including allowed egress CIDRs, NAT configuration, and verification probe. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- **Vendor integration:** Complete the relevant integration tests before cutover—for example, SSO role mapping, SCIM provision/de-provision, network routes and egress, KMS encrypt/decrypt, or webhook replay and retry behavior. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- Establish telemetry streaming to the customer workspace and validate it; the stated canary acceptance target is 95% of required ingestion metrics flowing. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+
+### Security and compliance
+- Before technical vendor work begins, confirm the contract authorizes vendor access and data handling, approve the data classification, collect vendor contacts and escalation details, and document the RACI. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- Obtain and review applicable security evidence: SOC 2 Type II or equivalent, executed DPA and required clauses, and a recent penetration-test report or summary (or self-attestation); record Legal and Procurement signoff. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- Require a vendor access request listing IP ranges, hostnames, SSH keys or public certificates, expected egress, and data types. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- For burst access, scope the role to the lender control-plane principal and the documented minimal permissions; the example includes `STS:AssumeRole`, audit-only log writes, read-only instance description, and metric reads. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+
+### Billing and cost controls
+- Configure a borrower daily burst spend cap and emergency hard-stop setting; the router hard-stops at the cap plus a 10% buffer. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- Set a billing-family contact and verify billing behavior during enrollment; cost-cap configuration and billing contact are required preflight items. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- For vendor onboarding, validate telemetry and cost contracts and monitor token consumption/cost anomalies during canary; the stated canary threshold is less than 15% above baseline. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- The enterprise playbook calls for post-cutover checks of billing signals, latency, errors, and telemetry at 24 hours, 72 hours, and day 14. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+
+### Operational rollout and acceptance
+- For bursting, document a 7-day canary, its duration and telemetry thresholds, update the runbook with ownership and play IDs, and attach dashboards and alerts to the CI run before promotion. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- The burst contract targets 99.8% request success over a rolling 30-day window, burst P95 latency no more than 1.5× local-pool P95, and at least 20% lender capacity reserved for local commitments (burst saturation capped at 80%). [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- For vendor cutover, begin with 2–5% traffic and hold 60–120 minutes; monitor latency, error rate, and cost. If stable, ramp 25% → 50% → 100% with 30–60-minute steadiness windows. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- Define rollback ownership and triggers. The vendor playbook specifies rollback for sustained error rate above 2% p95 or latency above 2× baseline for 10 minutes, or evidence of data leakage or unauthorized access. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- Ensure support and escalation contacts are known. For bursting, the named owners include GPU fleet/capacity, platform CI/metrics, and cloud accounts/networking; the vendor playbook also specifies onboarding, SRE, and security escalation paths. [dsid_229dd48e9b1d466a81ebaffe3ec84469] [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+
+The documents do not specify a combined production approval authority or a single integrated canary schedule for simultaneous burst and vendor deployment.
+
+-- balanced8000, proxy budget 8000 --
+Answer grade: PASS; notes: Correct and comprehensive technical, security, billing, and operational requirements, including numeric burst SLOs, vendor artifacts/validation, staged canaries, and rollback.
+Document recall: 1.000; unique parent documents: 4; context proxy tokens: 7973/8000
+Reference facts: 6/6; passages: 3/3
+Fact anchors: Availability SLO: 99.8%=yes; Cost safety cap:=yes; Preflight checks (automated):=yes; Vendor SOC2 Type II=yes; Integration Validation Matrix=yes; Rollback Procedure (abbreviated)=yes
+Passage windows: SLO contract (high level):=100%; Security Artifacts (deliverables)=100%; Rollback Procedure (abbreviated)=100%
+Citation validity: valid; cited IDs: dsid_229dd48e9b1d466a81ebaffe3ec84469, dsid_8af01878fb504132b36f129953e25dd9, dsid_aeb0022d62bc43beb6549ba92e5655eb, dsid_e3f4e99bbafe437a93ebfba0c789d9fe
+API response ID: resp_0b3f6ede6184682f016b078957427087d2bf260781c9af18ca; status: completed; incomplete reason: None
+Tokens input/cached/output/reasoning/total: 6782/0/1480/0/8262
+Overall latency: 11.306s; API latency: 10.931935100001283s
+Stage latency embedding/retrieval/generation: 0.011s/0.363s/10.932s
+Errors: None
+Seed chunks (rank | parent | chunk | similarity | char span):
+  1 | dsid_229dd48e9b1d466a81ebaffe3ec84469 | dsid_229dd48e9b1d466a81ebaffe3ec84469#0 | 0.617985 | 0:946
+  2 | dsid_8af01878fb504132b36f129953e25dd9 | dsid_8af01878fb504132b36f129953e25dd9#15 | 0.590073 | 8757:9372
+  3 | dsid_aeb0022d62bc43beb6549ba92e5655eb | dsid_aeb0022d62bc43beb6549ba92e5655eb#0 | 0.589014 | 0:999
+  4 | dsid_229dd48e9b1d466a81ebaffe3ec84469 | dsid_229dd48e9b1d466a81ebaffe3ec84469#13 | 0.581830 | 9058:9661
+  5 | dsid_e3f4e99bbafe437a93ebfba0c789d9fe | dsid_e3f4e99bbafe437a93ebfba0c789d9fe#15 | 0.580519 | 10466:11258
+Parent allocations (rank | parent | best similarity | seed ranks | reserved/allocated proxy tokens | included/excluded chars | selected chunk IDs):
+  1 | dsid_229dd48e9b1d466a81ebaffe3ec84469 | 0.617985 | 1,4 | 2000/2127 | 8274/1387 | dsid_229dd48e9b1d466a81ebaffe3ec84469#0,dsid_229dd48e9b1d466a81ebaffe3ec84469#1,dsid_229dd48e9b1d466a81ebaffe3ec84469#2,dsid_229dd48e9b1d466a81ebaffe3ec84469#3,dsid_229dd48e9b1d466a81ebaffe3ec84469#4,dsid_229dd48e9b1d466a81ebaffe3ec84469#5,dsid_229dd48e9b1d466a81ebaffe3ec84469#8,dsid_229dd48e9b1d466a81ebaffe3ec84469#9,dsid_229dd48e9b1d466a81ebaffe3ec84469#10,dsid_229dd48e9b1d466a81ebaffe3ec84469#11,dsid_229dd48e9b1d466a81ebaffe3ec84469#12,dsid_229dd48e9b1d466a81ebaffe3ec84469#13
+  2 | dsid_8af01878fb504132b36f129953e25dd9 | 0.590073 | 2 | 2000/2011 | 6472/4243 | dsid_8af01878fb504132b36f129953e25dd9#7,dsid_8af01878fb504132b36f129953e25dd9#8,dsid_8af01878fb504132b36f129953e25dd9#9,dsid_8af01878fb504132b36f129953e25dd9#10,dsid_8af01878fb504132b36f129953e25dd9#11,dsid_8af01878fb504132b36f129953e25dd9#12,dsid_8af01878fb504132b36f129953e25dd9#13,dsid_8af01878fb504132b36f129953e25dd9#14,dsid_8af01878fb504132b36f129953e25dd9#15,dsid_8af01878fb504132b36f129953e25dd9#16,dsid_8af01878fb504132b36f129953e25dd9#17,dsid_8af01878fb504132b36f129953e25dd9#18
+  3 | dsid_aeb0022d62bc43beb6549ba92e5655eb | 0.589014 | 3 | 2000/2107 | 8342/1074 | dsid_aeb0022d62bc43beb6549ba92e5655eb#0,dsid_aeb0022d62bc43beb6549ba92e5655eb#1,dsid_aeb0022d62bc43beb6549ba92e5655eb#2,dsid_aeb0022d62bc43beb6549ba92e5655eb#3,dsid_aeb0022d62bc43beb6549ba92e5655eb#4,dsid_aeb0022d62bc43beb6549ba92e5655eb#5,dsid_aeb0022d62bc43beb6549ba92e5655eb#6,dsid_aeb0022d62bc43beb6549ba92e5655eb#7,dsid_aeb0022d62bc43beb6549ba92e5655eb#8,dsid_aeb0022d62bc43beb6549ba92e5655eb#9,dsid_aeb0022d62bc43beb6549ba92e5655eb#10,dsid_aeb0022d62bc43beb6549ba92e5655eb#11
+  4 | dsid_e3f4e99bbafe437a93ebfba0c789d9fe | 0.580519 | 5 | 2000/1728 | 6657/10661 | dsid_e3f4e99bbafe437a93ebfba0c789d9fe#11,dsid_e3f4e99bbafe437a93ebfba0c789d9fe#12,dsid_e3f4e99bbafe437a93ebfba0c789d9fe#13,dsid_e3f4e99bbafe437a93ebfba0c789d9fe#14,dsid_e3f4e99bbafe437a93ebfba0c789d9fe#15,dsid_e3f4e99bbafe437a93ebfba0c789d9fe#16,dsid_e3f4e99bbafe437a93ebfba0c789d9fe#17,dsid_e3f4e99bbafe437a93ebfba0c789d9fe#18,dsid_e3f4e99bbafe437a93ebfba0c789d9fe#19,dsid_e3f4e99bbafe437a93ebfba0c789d9fe#25
+Prompt spans (rank | parent | source chars | indexed chunk IDs and token positions):
+  1 | dsid_229dd48e9b1d466a81ebaffe3ec84469 | 0:4464 | dsid_229dd48e9b1d466a81ebaffe3ec84469#0[0:200],dsid_229dd48e9b1d466a81ebaffe3ec84469#1[170:370],dsid_229dd48e9b1d466a81ebaffe3ec84469#2[340:540],dsid_229dd48e9b1d466a81ebaffe3ec84469#3[510:710],dsid_229dd48e9b1d466a81ebaffe3ec84469#4[680:880],dsid_229dd48e9b1d466a81ebaffe3ec84469#5[850:1050]
+  2 | dsid_229dd48e9b1d466a81ebaffe3ec84469 | 5851:9661 | dsid_229dd48e9b1d466a81ebaffe3ec84469#8[1360:1560],dsid_229dd48e9b1d466a81ebaffe3ec84469#9[1530:1730],dsid_229dd48e9b1d466a81ebaffe3ec84469#10[1700:1900],dsid_229dd48e9b1d466a81ebaffe3ec84469#11[1870:2070],dsid_229dd48e9b1d466a81ebaffe3ec84469#12[2040:2240],dsid_229dd48e9b1d466a81ebaffe3ec84469#13[2210:2357]
+  3 | dsid_8af01878fb504132b36f129953e25dd9 | 4243:10715 | dsid_8af01878fb504132b36f129953e25dd9#7[1190:1390],dsid_8af01878fb504132b36f129953e25dd9#8[1360:1560],dsid_8af01878fb504132b36f129953e25dd9#9[1530:1730],dsid_8af01878fb504132b36f129953e25dd9#10[1700:1900],dsid_8af01878fb504132b36f129953e25dd9#11[1870:2070],dsid_8af01878fb504132b36f129953e25dd9#12[2040:2240],dsid_8af01878fb504132b36f129953e25dd9#13[2210:2410],dsid_8af01878fb504132b36f129953e25dd9#14[2380:2580],dsid_8af01878fb504132b36f129953e25dd9#15[2550:2750],dsid_8af01878fb504132b36f129953e25dd9#16[2720:2920],dsid_8af01878fb504132b36f129953e25dd9#17[2890:3090],dsid_8af01878fb504132b36f129953e25dd9#18[3060:3158]
+  4 | dsid_aeb0022d62bc43beb6549ba92e5655eb | 0:8342 | dsid_aeb0022d62bc43beb6549ba92e5655eb#0[0:200],dsid_aeb0022d62bc43beb6549ba92e5655eb#1[170:370],dsid_aeb0022d62bc43beb6549ba92e5655eb#2[340:540],dsid_aeb0022d62bc43beb6549ba92e5655eb#3[510:710],dsid_aeb0022d62bc43beb6549ba92e5655eb#4[680:880],dsid_aeb0022d62bc43beb6549ba92e5655eb#5[850:1050],dsid_aeb0022d62bc43beb6549ba92e5655eb#6[1020:1220],dsid_aeb0022d62bc43beb6549ba92e5655eb#7[1190:1390],dsid_aeb0022d62bc43beb6549ba92e5655eb#8[1360:1560],dsid_aeb0022d62bc43beb6549ba92e5655eb#9[1530:1730],dsid_aeb0022d62bc43beb6549ba92e5655eb#10[1700:1900],dsid_aeb0022d62bc43beb6549ba92e5655eb#11[1870:2070]
+  5 | dsid_e3f4e99bbafe437a93ebfba0c789d9fe | 7575:13898 | dsid_e3f4e99bbafe437a93ebfba0c789d9fe#11[1870:2070],dsid_e3f4e99bbafe437a93ebfba0c789d9fe#12[2040:2240],dsid_e3f4e99bbafe437a93ebfba0c789d9fe#13[2210:2410],dsid_e3f4e99bbafe437a93ebfba0c789d9fe#14[2380:2580],dsid_e3f4e99bbafe437a93ebfba0c789d9fe#15[2550:2750],dsid_e3f4e99bbafe437a93ebfba0c789d9fe#16[2720:2920],dsid_e3f4e99bbafe437a93ebfba0c789d9fe#17[2890:3090],dsid_e3f4e99bbafe437a93ebfba0c789d9fe#18[3060:3260],dsid_e3f4e99bbafe437a93ebfba0c789d9fe#19[3230:3430]
+  6 | dsid_e3f4e99bbafe437a93ebfba0c789d9fe | 16984:17318 | dsid_e3f4e99bbafe437a93ebfba0c789d9fe#25[4250:4334]
+Excluded source spans: 5
+  dsid_229dd48e9b1d466a81ebaffe3ec84469 | 4464:5851 | context_token_budget | estimated proxy tokens 350 | indexed chunks dsid_229dd48e9b1d466a81ebaffe3ec84469#6,dsid_229dd48e9b1d466a81ebaffe3ec84469#7
+  dsid_8af01878fb504132b36f129953e25dd9 | 0:4243 | context_token_budget | estimated proxy tokens 1233 | indexed chunks dsid_8af01878fb504132b36f129953e25dd9#0,dsid_8af01878fb504132b36f129953e25dd9#1,dsid_8af01878fb504132b36f129953e25dd9#2,dsid_8af01878fb504132b36f129953e25dd9#3,dsid_8af01878fb504132b36f129953e25dd9#4,dsid_8af01878fb504132b36f129953e25dd9#5,dsid_8af01878fb504132b36f129953e25dd9#6
+  dsid_aeb0022d62bc43beb6549ba92e5655eb | 8342:9416 | context_token_budget | estimated proxy tokens 300 | indexed chunks dsid_aeb0022d62bc43beb6549ba92e5655eb#12,dsid_aeb0022d62bc43beb6549ba92e5655eb#13
+  dsid_e3f4e99bbafe437a93ebfba0c789d9fe | 0:7575 | context_token_budget | estimated proxy tokens 1912 | indexed chunks dsid_e3f4e99bbafe437a93ebfba0c789d9fe#0,dsid_e3f4e99bbafe437a93ebfba0c789d9fe#1,dsid_e3f4e99bbafe437a93ebfba0c789d9fe#2,dsid_e3f4e99bbafe437a93ebfba0c789d9fe#3,dsid_e3f4e99bbafe437a93ebfba0c789d9fe#4,dsid_e3f4e99bbafe437a93ebfba0c789d9fe#5,dsid_e3f4e99bbafe437a93ebfba0c789d9fe#6,dsid_e3f4e99bbafe437a93ebfba0c789d9fe#7,dsid_e3f4e99bbafe437a93ebfba0c789d9fe#8,dsid_e3f4e99bbafe437a93ebfba0c789d9fe#9,dsid_e3f4e99bbafe437a93ebfba0c789d9fe#10
+  dsid_e3f4e99bbafe437a93ebfba0c789d9fe | 13898:16984 | context_token_budget | estimated proxy tokens 862 | indexed chunks dsid_e3f4e99bbafe437a93ebfba0c789d9fe#20,dsid_e3f4e99bbafe437a93ebfba0c789d9fe#21,dsid_e3f4e99bbafe437a93ebfba0c789d9fe#22,dsid_e3f4e99bbafe437a93ebfba0c789d9fe#23,dsid_e3f4e99bbafe437a93ebfba0c789d9fe#24
+Generated answer (verbatim):
+Before production, address the following requirements. The documents describe separate controls for cross-account GPU bursting and third-party integrations; apply the relevant controls to the customer’s deployment.
+
+### Cross-account GPU bursting
+- **Enroll the borrower through the required IaC module and CI gate.** Complete preflight checks: a clean Terraform plan; successful lender-harness role assumption; borrower-to-lender egress probe under 200 ms; configured daily cost cap and billing-family contact; and 100 synthetic smoke requests validating end-to-end prefix caching and KV fill. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- **Configure least-privilege access and networking.** Provide the minimal IAM role with lender-control-plane-only trust and scoped permissions; document allowed egress CIDRs, NAT configuration, and a verification probe. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- **Set and enforce burst SLOs and guardrails.** The contract specifies 99.8% burst-request success over a rolling 30 days, bursted-request P95 latency no more than 1.5× local-pool P95, a borrower daily spend cap with a hard stop at cap plus 10%, and at least 20% lender capacity reserved for local commits, with burst saturation capped at 80%. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- **Run the required canary before promotion.** Use a seven-day canary at 1% of production traffic or synthetic schedules occupying up to 5% of a small lender pool. Monitor P95 latency, errors, billing deltas, and KV-cache miss rate; acceptance requires no SLO violations and cost deltas within ±15% of forecast. Promotion follows a passing canary. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- **Enforce rollout gates.** Routing or allocator-policy changes require a mandatory staged canary and a signed plan from the GPU-fleet owner. The Terraform plan must include `cost_cap`; missing caps fail CI. Commit plan summary, smoke logs, and canary dashboard link with IaC changes. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+
+### Third-party vendor integration
+- **Complete pre-onboarding approval.** Confirm the contract covers vendor access, data handling, and SLAs; approve data classification; collect primary and escalation contacts and an access-request ticket; and complete applicable security, legal, and procurement reviews. Required evidence includes a SOC 2 Type II or equivalent attestation if applicable, an executed DPA, and a recent penetration-test report or self-attestation. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- **Validate the integration and its network/security boundaries.** Test the applicable SSO/SCIM, VPC peering/firewall, KMS, and webhook or ingest flows against the playbook’s pass criteria. Provide the network diagram, access list with scope and TTL, and key-management evidence. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- **For model adapters, validate runtime, privacy, and telemetry contracts.** Test health, capabilities, inference correctness, telemetry delivery, performance at target token lengths, fidelity, and billing ingestion; complete the security checklist. Private-mode deployments must not send PII to externally hosted adapters without explicit contract. Use preferred mTLS for Dedicated/Private or short-lived OAuth2 tokens for hosted connectors, rotated every 24 hours by default in production. Adapters must provide pullable or streamed audit logs for model calls, config changes, and health changes. [dsid_8af01878fb504132b36f129953e25dd9]
+- **Gate adapter traffic and define fallback behavior.** Before an adapter exceeds 5% production traffic, its P90 latency must be within 2× its advertised capacity-hint P90 and its fidelity delta must be within configured tolerance. Route degraded variants to the specified fallback sequence: cached response, equivalent-fidelity adapter variant, lower-cost Redwood variant with fidelity negotiation, then synthetic short response. [dsid_8af01878fb504132b36f129953e25dd9]
+
+### Billing, monitoring, and operations
+- **Verify billing and cost attribution.** For bursting, monitor cost-exporter and billing-allocator enforcement and retain borrower cost caps and billing contacts. For vendor integrations, test the adapter cost profile and confirm billing ingestion; enterprise onboarding also calls for token-consumption and cost-anomaly monitoring, daily consumption and projected burn-rate telemetry, and billing checks after cutover. [dsid_229dd48e9b1d466a81ebaffe3ec84469] [dsid_8af01878fb504132b36f129953e25dd9] [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- **Establish observability and alerts.** For vendor onboarding, verify required metrics, sampled end-to-end traces, structured logs, and telemetry flow to the tenant workspace; the stated canary target is 95% completeness. For adapters, each inference must enqueue its metrics event within two seconds of completion, with the specified request, model, token, latency, outcome, and error fields. [dsid_aeb0022d62bc43beb6549ba92e5655eb] [dsid_8af01878fb504132b36f129953e25dd9]
+- **Document cutover, rollback, and ownership.** Vendor onboarding recommends a 2–5% production canary held for 60–120 minutes, then gradual ramping with steadiness windows; define rollback actions for sustained errors, latency regression, or data leakage. The enterprise playbook also calls for a 24-hour staging dry run, post-cutover diagnostics at 24 hours, 72 hours, and day 14, and closing temporary access. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- **Prepare the operational runbook and escalation path.** For burst incidents, document ownership for allocator/pool, CI/configuration, and networking issues; the burst document specifies a 15-minute initial acknowledgement, 1-hour mitigation plan, and 4-hour customer update. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- **Settle vendor commercial and exit terms.** The OrchardHealth gatecall records requested items including data-handling and network-flow materials, performance-degradation SLAs, offboarding with data-deletion timing and certificate revocation, a final invoice, and machine-readable data export timing. It does not provide a finalized agreed value for all of these terms; they should be confirmed in the contract rather than treated as settled requirements. [dsid_e3f4e99bbafe437a93ebfba0c789d9fe]
+
+============================================================================================
+D1: According to the perf-canary production runbook, what GPU capacity overhead target applies, and what should engineers do if overhead is uncertain?
+Expected parent IDs (evaluation only): dsid_e54ef48bae78474684a957cf613d47d5
+Reference facts (evaluation only): target below 0.5% of GPU capacity; do not expand coverage while overhead is uncertain
+-- neighbor2, proxy budget 6000 --
+Answer grade: PASS; notes: Correct below-0.5% GPU overhead target and no expansion while overhead is uncertain.
+Document recall: 1.000; unique parent documents: 4; context proxy tokens: 3521/6000
+Reference facts: 2/2; passages: 1/1
+Fact anchors: target <0.5% of GPU capacity=yes; If overhead is uncertain=yes
+Passage windows: ## Safety and guardrails=100%
+Citation validity: valid; cited IDs: dsid_e54ef48bae78474684a957cf613d47d5
+API response ID: resp_0d32291c5427f1ab016b0789750e5487d2af4105c2b204abca; status: completed; incomplete reason: None
+Tokens input/cached/output/reasoning/total: 2890/2887/59/0/2949
+Overall latency: 1.251s; API latency: 1.0142035999451764s
+Stage latency embedding/retrieval/generation: 0.010s/0.227s/1.014s
+Errors: None
+Seed chunks (rank | parent | chunk | similarity | char span):
+  1 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#2 | 0.655842 | 1249:2033
+  2 | dsid_580c5bd534e24ac2a92bc6f987a8406a | dsid_580c5bd534e24ac2a92bc6f987a8406a#6 | 0.555042 | 4147:4987
+  3 | dsid_12bc45ef239d4009b6a1acff8ac3ec38 | dsid_12bc45ef239d4009b6a1acff8ac3ec38#15 | 0.537782 | 8537:9232
+  4 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#1 | 0.534734 | 672:1349
+  5 | dsid_a8378f3dd1094b0cbf9b703eba51e378 | dsid_a8378f3dd1094b0cbf9b703eba51e378#1 | 0.533523 | 786:1711
+Prompt spans (rank | parent | source chars | indexed chunk IDs and token positions):
+  1 | dsid_e54ef48bae78474684a957cf613d47d5 | 0:3449 | dsid_e54ef48bae78474684a957cf613d47d5#0[0:200],dsid_e54ef48bae78474684a957cf613d47d5#1[170:370],dsid_e54ef48bae78474684a957cf613d47d5#2[340:540],dsid_e54ef48bae78474684a957cf613d47d5#3[510:710],dsid_e54ef48bae78474684a957cf613d47d5#4[680:880]
+  2 | dsid_580c5bd534e24ac2a92bc6f987a8406a | 2867:6275 | dsid_580c5bd534e24ac2a92bc6f987a8406a#4[680:880],dsid_580c5bd534e24ac2a92bc6f987a8406a#5[850:1050],dsid_580c5bd534e24ac2a92bc6f987a8406a#6[1020:1220],dsid_580c5bd534e24ac2a92bc6f987a8406a#7[1190:1390],dsid_580c5bd534e24ac2a92bc6f987a8406a#8[1360:1560]
+  3 | dsid_12bc45ef239d4009b6a1acff8ac3ec38 | 7427:9945 | dsid_12bc45ef239d4009b6a1acff8ac3ec38#13[2210:2410],dsid_12bc45ef239d4009b6a1acff8ac3ec38#14[2380:2580],dsid_12bc45ef239d4009b6a1acff8ac3ec38#15[2550:2750],dsid_12bc45ef239d4009b6a1acff8ac3ec38#16[2720:2920],dsid_12bc45ef239d4009b6a1acff8ac3ec38#17[2890:3090]
+  4 | dsid_a8378f3dd1094b0cbf9b703eba51e378 | 0:3234 | dsid_a8378f3dd1094b0cbf9b703eba51e378#0[0:200],dsid_a8378f3dd1094b0cbf9b703eba51e378#1[170:370],dsid_a8378f3dd1094b0cbf9b703eba51e378#2[340:540],dsid_a8378f3dd1094b0cbf9b703eba51e378#3[510:710]
+Excluded source spans: 0
+Generated answer (verbatim):
+The target is to keep perf-canary below **0.5% of GPU capacity** for covered models. If overhead is uncertain, engineers should **not expand coverage**. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+-- balanced6000, proxy budget 6000 --
+Answer grade: PASS; notes: Correct below-0.5% GPU overhead target and no expansion while overhead is uncertain.
+Document recall: 1.000; unique parent documents: 4; context proxy tokens: 5960/6000
+Reference facts: 2/2; passages: 1/1
+Fact anchors: target <0.5% of GPU capacity=yes; If overhead is uncertain=yes
+Passage windows: ## Safety and guardrails=100%
+Citation validity: valid; cited IDs: dsid_e54ef48bae78474684a957cf613d47d5
+API response ID: resp_021068e29e94cd8a016b0789765f1887d2983670d8b4694f9e; status: completed; incomplete reason: None
+Tokens input/cached/output/reasoning/total: 4935/0/60/0/4995
+Overall latency: 1.339s; API latency: 1.0298814999987371s
+Stage latency embedding/retrieval/generation: 0.013s/0.296s/1.030s
+Errors: None
+Seed chunks (rank | parent | chunk | similarity | char span):
+  1 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#2 | 0.655842 | 1249:2033
+  2 | dsid_580c5bd534e24ac2a92bc6f987a8406a | dsid_580c5bd534e24ac2a92bc6f987a8406a#6 | 0.555042 | 4147:4987
+  3 | dsid_12bc45ef239d4009b6a1acff8ac3ec38 | dsid_12bc45ef239d4009b6a1acff8ac3ec38#15 | 0.537782 | 8537:9232
+  4 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#1 | 0.534734 | 672:1349
+  5 | dsid_a8378f3dd1094b0cbf9b703eba51e378 | dsid_a8378f3dd1094b0cbf9b703eba51e378#1 | 0.533523 | 786:1711
+Parent allocations (rank | parent | best similarity | seed ranks | reserved/allocated proxy tokens | included/excluded chars | selected chunk IDs):
+  1 | dsid_e54ef48bae78474684a957cf613d47d5 | 0.655842 | 1,4 | 1500/1775 | 6972/5922 | dsid_e54ef48bae78474684a957cf613d47d5#0,dsid_e54ef48bae78474684a957cf613d47d5#1,dsid_e54ef48bae78474684a957cf613d47d5#2,dsid_e54ef48bae78474684a957cf613d47d5#3,dsid_e54ef48bae78474684a957cf613d47d5#4,dsid_e54ef48bae78474684a957cf613d47d5#5,dsid_e54ef48bae78474684a957cf613d47d5#6,dsid_e54ef48bae78474684a957cf613d47d5#7,dsid_e54ef48bae78474684a957cf613d47d5#8,dsid_e54ef48bae78474684a957cf613d47d5#9
+  2 | dsid_580c5bd534e24ac2a92bc6f987a8406a | 0.555042 | 2 | 1500/1602 | 6129/1978 | dsid_580c5bd534e24ac2a92bc6f987a8406a#2,dsid_580c5bd534e24ac2a92bc6f987a8406a#3,dsid_580c5bd534e24ac2a92bc6f987a8406a#4,dsid_580c5bd534e24ac2a92bc6f987a8406a#5,dsid_580c5bd534e24ac2a92bc6f987a8406a#6,dsid_580c5bd534e24ac2a92bc6f987a8406a#7,dsid_580c5bd534e24ac2a92bc6f987a8406a#8,dsid_580c5bd534e24ac2a92bc6f987a8406a#9,dsid_580c5bd534e24ac2a92bc6f987a8406a#10
+  3 | dsid_12bc45ef239d4009b6a1acff8ac3ec38 | 0.537782 | 3 | 1500/1627 | 4614/6403 | dsid_12bc45ef239d4009b6a1acff8ac3ec38#11,dsid_12bc45ef239d4009b6a1acff8ac3ec38#12,dsid_12bc45ef239d4009b6a1acff8ac3ec38#13,dsid_12bc45ef239d4009b6a1acff8ac3ec38#14,dsid_12bc45ef239d4009b6a1acff8ac3ec38#15,dsid_12bc45ef239d4009b6a1acff8ac3ec38#16,dsid_12bc45ef239d4009b6a1acff8ac3ec38#17,dsid_12bc45ef239d4009b6a1acff8ac3ec38#18,dsid_12bc45ef239d4009b6a1acff8ac3ec38#19,dsid_12bc45ef239d4009b6a1acff8ac3ec38#20
+  4 | dsid_a8378f3dd1094b0cbf9b703eba51e378 | 0.533523 | 5 | 1500/956 | 4083/0 | dsid_a8378f3dd1094b0cbf9b703eba51e378#0,dsid_a8378f3dd1094b0cbf9b703eba51e378#1,dsid_a8378f3dd1094b0cbf9b703eba51e378#2,dsid_a8378f3dd1094b0cbf9b703eba51e378#3,dsid_a8378f3dd1094b0cbf9b703eba51e378#4,dsid_a8378f3dd1094b0cbf9b703eba51e378#5
+Prompt spans (rank | parent | source chars | indexed chunk IDs and token positions):
+  1 | dsid_e54ef48bae78474684a957cf613d47d5 | 0:6972 | dsid_e54ef48bae78474684a957cf613d47d5#0[0:200],dsid_e54ef48bae78474684a957cf613d47d5#1[170:370],dsid_e54ef48bae78474684a957cf613d47d5#2[340:540],dsid_e54ef48bae78474684a957cf613d47d5#3[510:710],dsid_e54ef48bae78474684a957cf613d47d5#4[680:880],dsid_e54ef48bae78474684a957cf613d47d5#5[850:1050],dsid_e54ef48bae78474684a957cf613d47d5#6[1020:1220],dsid_e54ef48bae78474684a957cf613d47d5#7[1190:1390],dsid_e54ef48bae78474684a957cf613d47d5#8[1360:1560],dsid_e54ef48bae78474684a957cf613d47d5#9[1530:1730]
+  2 | dsid_580c5bd534e24ac2a92bc6f987a8406a | 1478:7607 | dsid_580c5bd534e24ac2a92bc6f987a8406a#2[340:540],dsid_580c5bd534e24ac2a92bc6f987a8406a#3[510:710],dsid_580c5bd534e24ac2a92bc6f987a8406a#4[680:880],dsid_580c5bd534e24ac2a92bc6f987a8406a#5[850:1050],dsid_580c5bd534e24ac2a92bc6f987a8406a#6[1020:1220],dsid_580c5bd534e24ac2a92bc6f987a8406a#7[1190:1390],dsid_580c5bd534e24ac2a92bc6f987a8406a#8[1360:1560],dsid_580c5bd534e24ac2a92bc6f987a8406a#9[1530:1730],dsid_580c5bd534e24ac2a92bc6f987a8406a#10[1700:1900]
+  3 | dsid_12bc45ef239d4009b6a1acff8ac3ec38 | 6403:11017 | dsid_12bc45ef239d4009b6a1acff8ac3ec38#11[1870:2070],dsid_12bc45ef239d4009b6a1acff8ac3ec38#12[2040:2240],dsid_12bc45ef239d4009b6a1acff8ac3ec38#13[2210:2410],dsid_12bc45ef239d4009b6a1acff8ac3ec38#14[2380:2580],dsid_12bc45ef239d4009b6a1acff8ac3ec38#15[2550:2750],dsid_12bc45ef239d4009b6a1acff8ac3ec38#16[2720:2920],dsid_12bc45ef239d4009b6a1acff8ac3ec38#17[2890:3090],dsid_12bc45ef239d4009b6a1acff8ac3ec38#18[3060:3260],dsid_12bc45ef239d4009b6a1acff8ac3ec38#19[3230:3430],dsid_12bc45ef239d4009b6a1acff8ac3ec38#20[3400:3457]
+  4 | dsid_a8378f3dd1094b0cbf9b703eba51e378 | 0:4083 | dsid_a8378f3dd1094b0cbf9b703eba51e378#0[0:200],dsid_a8378f3dd1094b0cbf9b703eba51e378#1[170:370],dsid_a8378f3dd1094b0cbf9b703eba51e378#2[340:540],dsid_a8378f3dd1094b0cbf9b703eba51e378#3[510:710],dsid_a8378f3dd1094b0cbf9b703eba51e378#4[680:880],dsid_a8378f3dd1094b0cbf9b703eba51e378#5[850:912]
+Excluded source spans: 4
+  dsid_e54ef48bae78474684a957cf613d47d5 | 6972:12894 | context_token_budget | estimated proxy tokens 1554 | indexed chunks dsid_e54ef48bae78474684a957cf613d47d5#10,dsid_e54ef48bae78474684a957cf613d47d5#11,dsid_e54ef48bae78474684a957cf613d47d5#12,dsid_e54ef48bae78474684a957cf613d47d5#13,dsid_e54ef48bae78474684a957cf613d47d5#14,dsid_e54ef48bae78474684a957cf613d47d5#15,dsid_e54ef48bae78474684a957cf613d47d5#16,dsid_e54ef48bae78474684a957cf613d47d5#17,dsid_e54ef48bae78474684a957cf613d47d5#18
+  dsid_580c5bd534e24ac2a92bc6f987a8406a | 0:1478 | context_token_budget | estimated proxy tokens 382 | indexed chunks dsid_580c5bd534e24ac2a92bc6f987a8406a#0,dsid_580c5bd534e24ac2a92bc6f987a8406a#1
+  dsid_580c5bd534e24ac2a92bc6f987a8406a | 7607:8107 | context_token_budget | estimated proxy tokens 164 | indexed chunks dsid_580c5bd534e24ac2a92bc6f987a8406a#11
+  dsid_12bc45ef239d4009b6a1acff8ac3ec38 | 0:6403 | context_token_budget | estimated proxy tokens 1910 | indexed chunks dsid_12bc45ef239d4009b6a1acff8ac3ec38#0,dsid_12bc45ef239d4009b6a1acff8ac3ec38#1,dsid_12bc45ef239d4009b6a1acff8ac3ec38#2,dsid_12bc45ef239d4009b6a1acff8ac3ec38#3,dsid_12bc45ef239d4009b6a1acff8ac3ec38#4,dsid_12bc45ef239d4009b6a1acff8ac3ec38#5,dsid_12bc45ef239d4009b6a1acff8ac3ec38#6,dsid_12bc45ef239d4009b6a1acff8ac3ec38#7,dsid_12bc45ef239d4009b6a1acff8ac3ec38#8,dsid_12bc45ef239d4009b6a1acff8ac3ec38#9,dsid_12bc45ef239d4009b6a1acff8ac3ec38#10
+Generated answer (verbatim):
+The target is to keep perf-canary below **0.5% of GPU capacity** for covered models. If overhead is uncertain, engineers should **not expand model coverage**. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+-- balanced8000, proxy budget 8000 --
+Answer grade: PASS; notes: Correct below-0.5% GPU overhead target and no expansion while overhead is uncertain.
+Document recall: 1.000; unique parent documents: 4; context proxy tokens: 7952/8000
+Reference facts: 2/2; passages: 1/1
+Fact anchors: target <0.5% of GPU capacity=yes; If overhead is uncertain=yes
+Passage windows: ## Safety and guardrails=100%
+Citation validity: valid; cited IDs: dsid_e54ef48bae78474684a957cf613d47d5
+API response ID: resp_0c6c6e769ec301ad016b078977bd2487d2a7b1ec073a29d380; status: completed; incomplete reason: None
+Tokens input/cached/output/reasoning/total: 6590/0/60/0/6650
+Overall latency: 2.018s; API latency: 1.7013278999947943s
+Stage latency embedding/retrieval/generation: 0.011s/0.306s/1.701s
+Errors: None
+Seed chunks (rank | parent | chunk | similarity | char span):
+  1 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#2 | 0.655842 | 1249:2033
+  2 | dsid_580c5bd534e24ac2a92bc6f987a8406a | dsid_580c5bd534e24ac2a92bc6f987a8406a#6 | 0.555042 | 4147:4987
+  3 | dsid_12bc45ef239d4009b6a1acff8ac3ec38 | dsid_12bc45ef239d4009b6a1acff8ac3ec38#15 | 0.537782 | 8537:9232
+  4 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#1 | 0.534734 | 672:1349
+  5 | dsid_a8378f3dd1094b0cbf9b703eba51e378 | dsid_a8378f3dd1094b0cbf9b703eba51e378#1 | 0.533523 | 786:1711
+Parent allocations (rank | parent | best similarity | seed ranks | reserved/allocated proxy tokens | included/excluded chars | selected chunk IDs):
+  1 | dsid_e54ef48bae78474684a957cf613d47d5 | 0.655842 | 1,4 | 2000/2795 | 11003/1891 | dsid_e54ef48bae78474684a957cf613d47d5#0,dsid_e54ef48bae78474684a957cf613d47d5#1,dsid_e54ef48bae78474684a957cf613d47d5#2,dsid_e54ef48bae78474684a957cf613d47d5#3,dsid_e54ef48bae78474684a957cf613d47d5#4,dsid_e54ef48bae78474684a957cf613d47d5#5,dsid_e54ef48bae78474684a957cf613d47d5#6,dsid_e54ef48bae78474684a957cf613d47d5#7,dsid_e54ef48bae78474684a957cf613d47d5#8,dsid_e54ef48bae78474684a957cf613d47d5#9,dsid_e54ef48bae78474684a957cf613d47d5#10,dsid_e54ef48bae78474684a957cf613d47d5#11,dsid_e54ef48bae78474684a957cf613d47d5#12,dsid_e54ef48bae78474684a957cf613d47d5#13,dsid_e54ef48bae78474684a957cf613d47d5#14,dsid_e54ef48bae78474684a957cf613d47d5#15
+  2 | dsid_580c5bd534e24ac2a92bc6f987a8406a | 0.555042 | 2 | 2000/2064 | 8107/0 | dsid_580c5bd534e24ac2a92bc6f987a8406a#0,dsid_580c5bd534e24ac2a92bc6f987a8406a#1,dsid_580c5bd534e24ac2a92bc6f987a8406a#2,dsid_580c5bd534e24ac2a92bc6f987a8406a#3,dsid_580c5bd534e24ac2a92bc6f987a8406a#4,dsid_580c5bd534e24ac2a92bc6f987a8406a#5,dsid_580c5bd534e24ac2a92bc6f987a8406a#6,dsid_580c5bd534e24ac2a92bc6f987a8406a#7,dsid_580c5bd534e24ac2a92bc6f987a8406a#8,dsid_580c5bd534e24ac2a92bc6f987a8406a#9,dsid_580c5bd534e24ac2a92bc6f987a8406a#10,dsid_580c5bd534e24ac2a92bc6f987a8406a#11
+  3 | dsid_12bc45ef239d4009b6a1acff8ac3ec38 | 0.537782 | 3 | 2000/2137 | 6032/4985 | dsid_12bc45ef239d4009b6a1acff8ac3ec38#8,dsid_12bc45ef239d4009b6a1acff8ac3ec38#9,dsid_12bc45ef239d4009b6a1acff8ac3ec38#10,dsid_12bc45ef239d4009b6a1acff8ac3ec38#11,dsid_12bc45ef239d4009b6a1acff8ac3ec38#12,dsid_12bc45ef239d4009b6a1acff8ac3ec38#13,dsid_12bc45ef239d4009b6a1acff8ac3ec38#14,dsid_12bc45ef239d4009b6a1acff8ac3ec38#15,dsid_12bc45ef239d4009b6a1acff8ac3ec38#16,dsid_12bc45ef239d4009b6a1acff8ac3ec38#17,dsid_12bc45ef239d4009b6a1acff8ac3ec38#18,dsid_12bc45ef239d4009b6a1acff8ac3ec38#19,dsid_12bc45ef239d4009b6a1acff8ac3ec38#20
+  4 | dsid_a8378f3dd1094b0cbf9b703eba51e378 | 0.533523 | 5 | 2000/956 | 4083/0 | dsid_a8378f3dd1094b0cbf9b703eba51e378#0,dsid_a8378f3dd1094b0cbf9b703eba51e378#1,dsid_a8378f3dd1094b0cbf9b703eba51e378#2,dsid_a8378f3dd1094b0cbf9b703eba51e378#3,dsid_a8378f3dd1094b0cbf9b703eba51e378#4,dsid_a8378f3dd1094b0cbf9b703eba51e378#5
+Prompt spans (rank | parent | source chars | indexed chunk IDs and token positions):
+  1 | dsid_e54ef48bae78474684a957cf613d47d5 | 0:11003 | dsid_e54ef48bae78474684a957cf613d47d5#0[0:200],dsid_e54ef48bae78474684a957cf613d47d5#1[170:370],dsid_e54ef48bae78474684a957cf613d47d5#2[340:540],dsid_e54ef48bae78474684a957cf613d47d5#3[510:710],dsid_e54ef48bae78474684a957cf613d47d5#4[680:880],dsid_e54ef48bae78474684a957cf613d47d5#5[850:1050],dsid_e54ef48bae78474684a957cf613d47d5#6[1020:1220],dsid_e54ef48bae78474684a957cf613d47d5#7[1190:1390],dsid_e54ef48bae78474684a957cf613d47d5#8[1360:1560],dsid_e54ef48bae78474684a957cf613d47d5#9[1530:1730],dsid_e54ef48bae78474684a957cf613d47d5#10[1700:1900],dsid_e54ef48bae78474684a957cf613d47d5#11[1870:2070],dsid_e54ef48bae78474684a957cf613d47d5#12[2040:2240],dsid_e54ef48bae78474684a957cf613d47d5#13[2210:2410],dsid_e54ef48bae78474684a957cf613d47d5#14[2380:2580],dsid_e54ef48bae78474684a957cf613d47d5#15[2550:2750]
+  2 | dsid_580c5bd534e24ac2a92bc6f987a8406a | 0:8107 | dsid_580c5bd534e24ac2a92bc6f987a8406a#0[0:200],dsid_580c5bd534e24ac2a92bc6f987a8406a#1[170:370],dsid_580c5bd534e24ac2a92bc6f987a8406a#2[340:540],dsid_580c5bd534e24ac2a92bc6f987a8406a#3[510:710],dsid_580c5bd534e24ac2a92bc6f987a8406a#4[680:880],dsid_580c5bd534e24ac2a92bc6f987a8406a#5[850:1050],dsid_580c5bd534e24ac2a92bc6f987a8406a#6[1020:1220],dsid_580c5bd534e24ac2a92bc6f987a8406a#7[1190:1390],dsid_580c5bd534e24ac2a92bc6f987a8406a#8[1360:1560],dsid_580c5bd534e24ac2a92bc6f987a8406a#9[1530:1730],dsid_580c5bd534e24ac2a92bc6f987a8406a#10[1700:1900],dsid_580c5bd534e24ac2a92bc6f987a8406a#11[1870:2022]
+  3 | dsid_12bc45ef239d4009b6a1acff8ac3ec38 | 4985:11017 | dsid_12bc45ef239d4009b6a1acff8ac3ec38#8[1360:1560],dsid_12bc45ef239d4009b6a1acff8ac3ec38#9[1530:1730],dsid_12bc45ef239d4009b6a1acff8ac3ec38#10[1700:1900],dsid_12bc45ef239d4009b6a1acff8ac3ec38#11[1870:2070],dsid_12bc45ef239d4009b6a1acff8ac3ec38#12[2040:2240],dsid_12bc45ef239d4009b6a1acff8ac3ec38#13[2210:2410],dsid_12bc45ef239d4009b6a1acff8ac3ec38#14[2380:2580],dsid_12bc45ef239d4009b6a1acff8ac3ec38#15[2550:2750],dsid_12bc45ef239d4009b6a1acff8ac3ec38#16[2720:2920],dsid_12bc45ef239d4009b6a1acff8ac3ec38#17[2890:3090],dsid_12bc45ef239d4009b6a1acff8ac3ec38#18[3060:3260],dsid_12bc45ef239d4009b6a1acff8ac3ec38#19[3230:3430],dsid_12bc45ef239d4009b6a1acff8ac3ec38#20[3400:3457]
+  4 | dsid_a8378f3dd1094b0cbf9b703eba51e378 | 0:4083 | dsid_a8378f3dd1094b0cbf9b703eba51e378#0[0:200],dsid_a8378f3dd1094b0cbf9b703eba51e378#1[170:370],dsid_a8378f3dd1094b0cbf9b703eba51e378#2[340:540],dsid_a8378f3dd1094b0cbf9b703eba51e378#3[510:710],dsid_a8378f3dd1094b0cbf9b703eba51e378#4[680:880],dsid_a8378f3dd1094b0cbf9b703eba51e378#5[850:912]
+Excluded source spans: 2
+  dsid_e54ef48bae78474684a957cf613d47d5 | 11003:12894 | context_token_budget | estimated proxy tokens 534 | indexed chunks dsid_e54ef48bae78474684a957cf613d47d5#16,dsid_e54ef48bae78474684a957cf613d47d5#17,dsid_e54ef48bae78474684a957cf613d47d5#18
+  dsid_12bc45ef239d4009b6a1acff8ac3ec38 | 0:4985 | context_token_budget | estimated proxy tokens 1400 | indexed chunks dsid_12bc45ef239d4009b6a1acff8ac3ec38#0,dsid_12bc45ef239d4009b6a1acff8ac3ec38#1,dsid_12bc45ef239d4009b6a1acff8ac3ec38#2,dsid_12bc45ef239d4009b6a1acff8ac3ec38#3,dsid_12bc45ef239d4009b6a1acff8ac3ec38#4,dsid_12bc45ef239d4009b6a1acff8ac3ec38#5,dsid_12bc45ef239d4009b6a1acff8ac3ec38#6,dsid_12bc45ef239d4009b6a1acff8ac3ec38#7
+Generated answer (verbatim):
+The target is to keep perf-canary below **0.5% of GPU capacity** for covered models. If overhead is uncertain, engineers should **not expand model coverage**. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+============================================================================================
+D2: During a perf-canary new-region rollout or major upgrade, what is the sequence for enabling warning and paging alerts, including the waiting period and approvals?
+Expected parent IDs (evaluation only): dsid_e54ef48bae78474684a957cf613d47d5
+Reference facts (evaluation only): deploy with alerts disabled; validate metrics and overhead; enable warning alerts; run 3-7 days and tune thresholds; enable paging after SRE/runtime sign-off
+-- neighbor2, proxy budget 6000 --
+Answer grade: PASS; notes: Correct alerts-disabled deployment, validation, 3-7-day warning interval, and SRE/runtime sign-off.
+Document recall: 1.000; unique parent documents: 1; context proxy tokens: 2849/6000
+Reference facts: 5/5; passages: 1/1
+Fact anchors: Deploy/upgrade **with alerts disabled**=yes; Validate metrics emission and overhead=yes; Enable **warning** alerts=yes; Run 3=yes; Enable **paging** only after SRE/runtime sign-off=yes
+Passage windows: ## Standard rollout sequence=100%
+Citation validity: valid; cited IDs: dsid_e54ef48bae78474684a957cf613d47d5
+API response ID: resp_085b685e0e77f575016b07897c99b887d2958f01c603cf6590; status: completed; incomplete reason: None
+Tokens input/cached/output/reasoning/total: 2554/2551/86/0/2640
+Overall latency: 1.260s; API latency: 1.1802960999775678s
+Stage latency embedding/retrieval/generation: 0.013s/0.067s/1.180s
+Errors: None
+Seed chunks (rank | parent | chunk | similarity | char span):
+  1 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#3 | 0.670198 | 1912:2737
+  2 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#18 | 0.620821 | 12231:12894
+  3 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#16 | 0.612953 | 10881:11651
+  4 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#7 | 0.604306 | 4711:5476
+  5 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#9 | 0.588031 | 6048:6972
+Prompt spans (rank | parent | source chars | indexed chunk IDs and token positions):
+  1 | dsid_e54ef48bae78474684a957cf613d47d5 | 672:8325 | dsid_e54ef48bae78474684a957cf613d47d5#1[170:370],dsid_e54ef48bae78474684a957cf613d47d5#2[340:540],dsid_e54ef48bae78474684a957cf613d47d5#3[510:710],dsid_e54ef48bae78474684a957cf613d47d5#4[680:880],dsid_e54ef48bae78474684a957cf613d47d5#5[850:1050],dsid_e54ef48bae78474684a957cf613d47d5#6[1020:1220],dsid_e54ef48bae78474684a957cf613d47d5#7[1190:1390],dsid_e54ef48bae78474684a957cf613d47d5#8[1360:1560],dsid_e54ef48bae78474684a957cf613d47d5#9[1530:1730],dsid_e54ef48bae78474684a957cf613d47d5#10[1700:1900],dsid_e54ef48bae78474684a957cf613d47d5#11[1870:2070]
+  2 | dsid_e54ef48bae78474684a957cf613d47d5 | 9526:12894 | dsid_e54ef48bae78474684a957cf613d47d5#14[2380:2580],dsid_e54ef48bae78474684a957cf613d47d5#15[2550:2750],dsid_e54ef48bae78474684a957cf613d47d5#16[2720:2920],dsid_e54ef48bae78474684a957cf613d47d5#17[2890:3090],dsid_e54ef48bae78474684a957cf613d47d5#18[3060:3239]
+Excluded source spans: 0
+Generated answer (verbatim):
+Deploy or upgrade with alerts disabled first, then validate metrics emission and overhead. Enable warning alerts next and run for **3–7 days**, tuning thresholds if needed. Enable paging only after **SRE/runtime sign-off for top models**; do not enable paging on the same day a new region is added. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+-- balanced6000, proxy budget 6000 --
+Answer grade: PASS; notes: Correct alerts-disabled deployment, validation, 3-7-day warning interval, and SRE/runtime sign-off.
+Document recall: 1.000; unique parent documents: 1; context proxy tokens: 3329/6000
+Reference facts: 5/5; passages: 1/1
+Fact anchors: Deploy/upgrade **with alerts disabled**=yes; Validate metrics emission and overhead=yes; Enable **warning** alerts=yes; Run 3=yes; Enable **paging** only after SRE/runtime sign-off=yes
+Passage windows: ## Standard rollout sequence=100%
+Citation validity: valid; cited IDs: dsid_e54ef48bae78474684a957cf613d47d5
+API response ID: resp_05fc514296b31780016b078979976487d2affd2567427ac263; status: completed; incomplete reason: None
+Tokens input/cached/output/reasoning/total: 2968/2965/88/0/3056
+Overall latency: 1.456s; API latency: 1.315338599961251s
+Stage latency embedding/retrieval/generation: 0.009s/0.131s/1.315s
+Errors: None
+Seed chunks (rank | parent | chunk | similarity | char span):
+  1 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#3 | 0.670198 | 1912:2737
+  2 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#18 | 0.620821 | 12231:12894
+  3 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#16 | 0.612953 | 10881:11651
+  4 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#7 | 0.604306 | 4711:5476
+  5 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#9 | 0.588031 | 6048:6972
+Parent allocations (rank | parent | best similarity | seed ranks | reserved/allocated proxy tokens | included/excluded chars | selected chunk IDs):
+  1 | dsid_e54ef48bae78474684a957cf613d47d5 | 0.670198 | 1,2,3,4,5 | 6000/3329 | 12894/0 | dsid_e54ef48bae78474684a957cf613d47d5#0,dsid_e54ef48bae78474684a957cf613d47d5#1,dsid_e54ef48bae78474684a957cf613d47d5#2,dsid_e54ef48bae78474684a957cf613d47d5#3,dsid_e54ef48bae78474684a957cf613d47d5#4,dsid_e54ef48bae78474684a957cf613d47d5#5,dsid_e54ef48bae78474684a957cf613d47d5#6,dsid_e54ef48bae78474684a957cf613d47d5#7,dsid_e54ef48bae78474684a957cf613d47d5#8,dsid_e54ef48bae78474684a957cf613d47d5#9,dsid_e54ef48bae78474684a957cf613d47d5#10,dsid_e54ef48bae78474684a957cf613d47d5#11,dsid_e54ef48bae78474684a957cf613d47d5#12,dsid_e54ef48bae78474684a957cf613d47d5#13,dsid_e54ef48bae78474684a957cf613d47d5#14,dsid_e54ef48bae78474684a957cf613d47d5#15,dsid_e54ef48bae78474684a957cf613d47d5#16,dsid_e54ef48bae78474684a957cf613d47d5#17,dsid_e54ef48bae78474684a957cf613d47d5#18
+Prompt spans (rank | parent | source chars | indexed chunk IDs and token positions):
+  1 | dsid_e54ef48bae78474684a957cf613d47d5 | 0:12000 | dsid_e54ef48bae78474684a957cf613d47d5#0[0:200],dsid_e54ef48bae78474684a957cf613d47d5#1[170:370],dsid_e54ef48bae78474684a957cf613d47d5#2[340:540],dsid_e54ef48bae78474684a957cf613d47d5#3[510:710],dsid_e54ef48bae78474684a957cf613d47d5#4[680:880],dsid_e54ef48bae78474684a957cf613d47d5#5[850:1050],dsid_e54ef48bae78474684a957cf613d47d5#6[1020:1220],dsid_e54ef48bae78474684a957cf613d47d5#7[1190:1390],dsid_e54ef48bae78474684a957cf613d47d5#8[1360:1560],dsid_e54ef48bae78474684a957cf613d47d5#9[1530:1730],dsid_e54ef48bae78474684a957cf613d47d5#10[1700:1900],dsid_e54ef48bae78474684a957cf613d47d5#11[1870:2070],dsid_e54ef48bae78474684a957cf613d47d5#12[2040:2240],dsid_e54ef48bae78474684a957cf613d47d5#13[2210:2410],dsid_e54ef48bae78474684a957cf613d47d5#14[2380:2580],dsid_e54ef48bae78474684a957cf613d47d5#15[2550:2750],dsid_e54ef48bae78474684a957cf613d47d5#16[2720:2920],dsid_e54ef48bae78474684a957cf613d47d5#17[2890:3090]
+  2 | dsid_e54ef48bae78474684a957cf613d47d5 | 12000:12894 | dsid_e54ef48bae78474684a957cf613d47d5#17[2890:3090],dsid_e54ef48bae78474684a957cf613d47d5#18[3060:3239]
+Excluded source spans: 0
+Generated answer (verbatim):
+Deploy or upgrade with alerts disabled, then validate metrics emission and overhead. Next, enable warning alerts and run them for **3–7 days**, tuning thresholds if needed. Enable paging only after **SRE/runtime sign-off** for the top models; do not enable paging on the same day a new region is added. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+-- balanced8000, proxy budget 8000 --
+Answer grade: PASS; notes: Correct alerts-disabled deployment, validation, 3-7-day warning interval, and SRE/runtime sign-off.
+Document recall: 1.000; unique parent documents: 1; context proxy tokens: 3329/8000
+Reference facts: 5/5; passages: 1/1
+Fact anchors: Deploy/upgrade **with alerts disabled**=yes; Validate metrics emission and overhead=yes; Enable **warning** alerts=yes; Run 3=yes; Enable **paging** only after SRE/runtime sign-off=yes
+Passage windows: ## Standard rollout sequence=100%
+Citation validity: valid; cited IDs: dsid_e54ef48bae78474684a957cf613d47d5
+API response ID: resp_0e85d87c65d0ef34016b07897b078887d295fe023b2c346211; status: completed; incomplete reason: None
+Tokens input/cached/output/reasoning/total: 2968/2965/133/0/3101
+Overall latency: 1.595s; API latency: 1.4714552000514232s
+Stage latency embedding/retrieval/generation: 0.014s/0.109s/1.471s
+Errors: None
+Seed chunks (rank | parent | chunk | similarity | char span):
+  1 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#3 | 0.670198 | 1912:2737
+  2 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#18 | 0.620821 | 12231:12894
+  3 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#16 | 0.612953 | 10881:11651
+  4 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#7 | 0.604306 | 4711:5476
+  5 | dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#9 | 0.588031 | 6048:6972
+Parent allocations (rank | parent | best similarity | seed ranks | reserved/allocated proxy tokens | included/excluded chars | selected chunk IDs):
+  1 | dsid_e54ef48bae78474684a957cf613d47d5 | 0.670198 | 1,2,3,4,5 | 8000/3329 | 12894/0 | dsid_e54ef48bae78474684a957cf613d47d5#0,dsid_e54ef48bae78474684a957cf613d47d5#1,dsid_e54ef48bae78474684a957cf613d47d5#2,dsid_e54ef48bae78474684a957cf613d47d5#3,dsid_e54ef48bae78474684a957cf613d47d5#4,dsid_e54ef48bae78474684a957cf613d47d5#5,dsid_e54ef48bae78474684a957cf613d47d5#6,dsid_e54ef48bae78474684a957cf613d47d5#7,dsid_e54ef48bae78474684a957cf613d47d5#8,dsid_e54ef48bae78474684a957cf613d47d5#9,dsid_e54ef48bae78474684a957cf613d47d5#10,dsid_e54ef48bae78474684a957cf613d47d5#11,dsid_e54ef48bae78474684a957cf613d47d5#12,dsid_e54ef48bae78474684a957cf613d47d5#13,dsid_e54ef48bae78474684a957cf613d47d5#14,dsid_e54ef48bae78474684a957cf613d47d5#15,dsid_e54ef48bae78474684a957cf613d47d5#16,dsid_e54ef48bae78474684a957cf613d47d5#17,dsid_e54ef48bae78474684a957cf613d47d5#18
+Prompt spans (rank | parent | source chars | indexed chunk IDs and token positions):
+  1 | dsid_e54ef48bae78474684a957cf613d47d5 | 0:12000 | dsid_e54ef48bae78474684a957cf613d47d5#0[0:200],dsid_e54ef48bae78474684a957cf613d47d5#1[170:370],dsid_e54ef48bae78474684a957cf613d47d5#2[340:540],dsid_e54ef48bae78474684a957cf613d47d5#3[510:710],dsid_e54ef48bae78474684a957cf613d47d5#4[680:880],dsid_e54ef48bae78474684a957cf613d47d5#5[850:1050],dsid_e54ef48bae78474684a957cf613d47d5#6[1020:1220],dsid_e54ef48bae78474684a957cf613d47d5#7[1190:1390],dsid_e54ef48bae78474684a957cf613d47d5#8[1360:1560],dsid_e54ef48bae78474684a957cf613d47d5#9[1530:1730],dsid_e54ef48bae78474684a957cf613d47d5#10[1700:1900],dsid_e54ef48bae78474684a957cf613d47d5#11[1870:2070],dsid_e54ef48bae78474684a957cf613d47d5#12[2040:2240],dsid_e54ef48bae78474684a957cf613d47d5#13[2210:2410],dsid_e54ef48bae78474684a957cf613d47d5#14[2380:2580],dsid_e54ef48bae78474684a957cf613d47d5#15[2550:2750],dsid_e54ef48bae78474684a957cf613d47d5#16[2720:2920],dsid_e54ef48bae78474684a957cf613d47d5#17[2890:3090]
+  2 | dsid_e54ef48bae78474684a957cf613d47d5 | 12000:12894 | dsid_e54ef48bae78474684a957cf613d47d5#17[2890:3090],dsid_e54ef48bae78474684a957cf613d47d5#18[3060:3239]
+Excluded source spans: 0
+Generated answer (verbatim):
+Deploy or upgrade with alerts disabled and metrics-only first. Validate metrics emission and overhead, then enable warning alerts and run for 3–7 days, tuning thresholds if needed. Enable paging only after SRE/runtime sign-off for the top models. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+For a new region, confirm warning alerts route to `#eng-runtime`; paging should be enabled only after calibration and sign-off. Do not enable paging on the same day a new region is added. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+============================================================================================
+D3: When a borrower disputes a cross-account GPU burst invoice, which logs should operators use and what is the deadline for a credit or invoice adjustment?
+Expected parent IDs (evaluation only): dsid_229dd48e9b1d466a81ebaffe3ec84469
+Reference facts (evaluation only): cost-exporter per-request attribution logs; allocator-audit allocation replay; adjust within 3 business days and notify finance and borrower owner
+-- neighbor2, proxy budget 6000 --
+Answer grade: PASS; notes: Correct cost-exporter and allocator-audit logs and three-business-day adjustment deadline.
+Document recall: 1.000; unique parent documents: 2; context proxy tokens: 2863/6000
+Reference facts: 3/3; passages: 1/1
+Fact anchors: per-request cost attribution logs (cost-exporter)=yes; allocator-audit logs=yes; within 3 business days=yes
+Passage windows: Billing reconciliation disputes:=100%
+Citation validity: valid; cited IDs: dsid_229dd48e9b1d466a81ebaffe3ec84469
+API response ID: resp_089f4ae39f48c4dd016b07897f468c87d2a3bf2c27a8339126; status: completed; incomplete reason: None
+Tokens input/cached/output/reasoning/total: 2687/2684/98/0/2785
+Overall latency: 1.542s; API latency: 1.3902678999584168s
+Stage latency embedding/retrieval/generation: 0.011s/0.141s/1.390s
+Errors: None
+Seed chunks (rank | parent | chunk | similarity | char span):
+  1 | dsid_229dd48e9b1d466a81ebaffe3ec84469 | dsid_229dd48e9b1d466a81ebaffe3ec84469#8 | 0.658318 | 5851:6630
+  2 | dsid_229dd48e9b1d466a81ebaffe3ec84469 | dsid_229dd48e9b1d466a81ebaffe3ec84469#3 | 0.574699 | 2134:3027
+  3 | dsid_229dd48e9b1d466a81ebaffe3ec84469 | dsid_229dd48e9b1d466a81ebaffe3ec84469#7 | 0.572678 | 5067:5960
+  4 | dsid_229dd48e9b1d466a81ebaffe3ec84469 | dsid_229dd48e9b1d466a81ebaffe3ec84469#13 | 0.570110 | 9058:9661
+  5 | dsid_e6e15740b81b46e2914866dbb1ba54e4 | dsid_e6e15740b81b46e2914866dbb1ba54e4#9 | 0.568783 | 6804:7703
+Prompt spans (rank | parent | source chars | indexed chunk IDs and token positions):
+  1 | dsid_229dd48e9b1d466a81ebaffe3ec84469 | 815:9661 | dsid_229dd48e9b1d466a81ebaffe3ec84469#1[170:370],dsid_229dd48e9b1d466a81ebaffe3ec84469#2[340:540],dsid_229dd48e9b1d466a81ebaffe3ec84469#3[510:710],dsid_229dd48e9b1d466a81ebaffe3ec84469#4[680:880],dsid_229dd48e9b1d466a81ebaffe3ec84469#5[850:1050],dsid_229dd48e9b1d466a81ebaffe3ec84469#6[1020:1220],dsid_229dd48e9b1d466a81ebaffe3ec84469#7[1190:1390],dsid_229dd48e9b1d466a81ebaffe3ec84469#8[1360:1560],dsid_229dd48e9b1d466a81ebaffe3ec84469#9[1530:1730],dsid_229dd48e9b1d466a81ebaffe3ec84469#10[1700:1900],dsid_229dd48e9b1d466a81ebaffe3ec84469#11[1870:2070],dsid_229dd48e9b1d466a81ebaffe3ec84469#12[2040:2240],dsid_229dd48e9b1d466a81ebaffe3ec84469#13[2210:2357]
+  2 | dsid_e6e15740b81b46e2914866dbb1ba54e4 | 5396:7945 | dsid_e6e15740b81b46e2914866dbb1ba54e4#7[1190:1390],dsid_e6e15740b81b46e2914866dbb1ba54e4#8[1360:1560],dsid_e6e15740b81b46e2914866dbb1ba54e4#9[1530:1730],dsid_e6e15740b81b46e2914866dbb1ba54e4#10[1700:1788]
+Excluded source spans: 0
+Generated answer (verbatim):
+Operators should pull the per-request cost attribution logs from `cost-exporter`; if the issue is metered misattribution, they should replay allocations from the allocator audit logs. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+
+A credit or invoice adjustment should be applied within **3 business days**. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+
+-- balanced6000, proxy budget 6000 --
+Answer grade: PASS; notes: Correct cost-exporter and allocator-audit logs and three-business-day adjustment deadline.
+Document recall: 1.000; unique parent documents: 2; context proxy tokens: 4223/6000
+Reference facts: 3/3; passages: 1/1
+Fact anchors: per-request cost attribution logs (cost-exporter)=yes; allocator-audit logs=yes; within 3 business days=yes
+Passage windows: Billing reconciliation disputes:=100%
+Citation validity: valid; cited IDs: dsid_229dd48e9b1d466a81ebaffe3ec84469
+API response ID: resp_0ce1d81ac23d81d4016b078980da8887d2a0e8d2f4861eb2ff; status: completed; incomplete reason: None
+Tokens input/cached/output/reasoning/total: 3913/3910/101/0/4014
+Overall latency: 2.495s; API latency: 2.333218199957628s
+Stage latency embedding/retrieval/generation: 0.011s/0.150s/2.333s
+Errors: None
+Seed chunks (rank | parent | chunk | similarity | char span):
+  1 | dsid_229dd48e9b1d466a81ebaffe3ec84469 | dsid_229dd48e9b1d466a81ebaffe3ec84469#8 | 0.658318 | 5851:6630
+  2 | dsid_229dd48e9b1d466a81ebaffe3ec84469 | dsid_229dd48e9b1d466a81ebaffe3ec84469#3 | 0.574699 | 2134:3027
+  3 | dsid_229dd48e9b1d466a81ebaffe3ec84469 | dsid_229dd48e9b1d466a81ebaffe3ec84469#7 | 0.572678 | 5067:5960
+  4 | dsid_229dd48e9b1d466a81ebaffe3ec84469 | dsid_229dd48e9b1d466a81ebaffe3ec84469#13 | 0.570110 | 9058:9661
+  5 | dsid_e6e15740b81b46e2914866dbb1ba54e4 | dsid_e6e15740b81b46e2914866dbb1ba54e4#9 | 0.568783 | 6804:7703
+Parent allocations (rank | parent | best similarity | seed ranks | reserved/allocated proxy tokens | included/excluded chars | selected chunk IDs):
+  1 | dsid_229dd48e9b1d466a81ebaffe3ec84469 | 0.658318 | 1,2,3,4 | 3000/2397 | 9661/0 | dsid_229dd48e9b1d466a81ebaffe3ec84469#0,dsid_229dd48e9b1d466a81ebaffe3ec84469#1,dsid_229dd48e9b1d466a81ebaffe3ec84469#2,dsid_229dd48e9b1d466a81ebaffe3ec84469#3,dsid_229dd48e9b1d466a81ebaffe3ec84469#4,dsid_229dd48e9b1d466a81ebaffe3ec84469#5,dsid_229dd48e9b1d466a81ebaffe3ec84469#6,dsid_229dd48e9b1d466a81ebaffe3ec84469#7,dsid_229dd48e9b1d466a81ebaffe3ec84469#8,dsid_229dd48e9b1d466a81ebaffe3ec84469#9,dsid_229dd48e9b1d466a81ebaffe3ec84469#10,dsid_229dd48e9b1d466a81ebaffe3ec84469#11,dsid_229dd48e9b1d466a81ebaffe3ec84469#12,dsid_229dd48e9b1d466a81ebaffe3ec84469#13
+  2 | dsid_e6e15740b81b46e2914866dbb1ba54e4 | 0.568783 | 5 | 3000/1826 | 7945/0 | dsid_e6e15740b81b46e2914866dbb1ba54e4#0,dsid_e6e15740b81b46e2914866dbb1ba54e4#1,dsid_e6e15740b81b46e2914866dbb1ba54e4#2,dsid_e6e15740b81b46e2914866dbb1ba54e4#3,dsid_e6e15740b81b46e2914866dbb1ba54e4#4,dsid_e6e15740b81b46e2914866dbb1ba54e4#5,dsid_e6e15740b81b46e2914866dbb1ba54e4#6,dsid_e6e15740b81b46e2914866dbb1ba54e4#7,dsid_e6e15740b81b46e2914866dbb1ba54e4#8,dsid_e6e15740b81b46e2914866dbb1ba54e4#9,dsid_e6e15740b81b46e2914866dbb1ba54e4#10
+Prompt spans (rank | parent | source chars | indexed chunk IDs and token positions):
+  1 | dsid_229dd48e9b1d466a81ebaffe3ec84469 | 0:9661 | dsid_229dd48e9b1d466a81ebaffe3ec84469#0[0:200],dsid_229dd48e9b1d466a81ebaffe3ec84469#1[170:370],dsid_229dd48e9b1d466a81ebaffe3ec84469#2[340:540],dsid_229dd48e9b1d466a81ebaffe3ec84469#3[510:710],dsid_229dd48e9b1d466a81ebaffe3ec84469#4[680:880],dsid_229dd48e9b1d466a81ebaffe3ec84469#5[850:1050],dsid_229dd48e9b1d466a81ebaffe3ec84469#6[1020:1220],dsid_229dd48e9b1d466a81ebaffe3ec84469#7[1190:1390],dsid_229dd48e9b1d466a81ebaffe3ec84469#8[1360:1560],dsid_229dd48e9b1d466a81ebaffe3ec84469#9[1530:1730],dsid_229dd48e9b1d466a81ebaffe3ec84469#10[1700:1900],dsid_229dd48e9b1d466a81ebaffe3ec84469#11[1870:2070],dsid_229dd48e9b1d466a81ebaffe3ec84469#12[2040:2240],dsid_229dd48e9b1d466a81ebaffe3ec84469#13[2210:2357]
+  2 | dsid_e6e15740b81b46e2914866dbb1ba54e4 | 0:7945 | dsid_e6e15740b81b46e2914866dbb1ba54e4#0[0:200],dsid_e6e15740b81b46e2914866dbb1ba54e4#1[170:370],dsid_e6e15740b81b46e2914866dbb1ba54e4#2[340:540],dsid_e6e15740b81b46e2914866dbb1ba54e4#3[510:710],dsid_e6e15740b81b46e2914866dbb1ba54e4#4[680:880],dsid_e6e15740b81b46e2914866dbb1ba54e4#5[850:1050],dsid_e6e15740b81b46e2914866dbb1ba54e4#6[1020:1220],dsid_e6e15740b81b46e2914866dbb1ba54e4#7[1190:1390],dsid_e6e15740b81b46e2914866dbb1ba54e4#8[1360:1560],dsid_e6e15740b81b46e2914866dbb1ba54e4#9[1530:1730],dsid_e6e15740b81b46e2914866dbb1ba54e4#10[1700:1788]
+Excluded source spans: 0
+Generated answer (verbatim):
+Operators should pull per-request cost attribution logs from **cost-exporter**; if the issue is metered misattribution, they should replay allocations from **allocator-audit logs**. [dsid_229dd48e9b1d466a81ebaffe3ec84469] A credit or invoice adjustment should be made **within 3 business days**. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+
+-- balanced8000, proxy budget 8000 --
+Answer grade: PASS; notes: Correct cost-exporter and allocator-audit logs and three-business-day adjustment deadline.
+Document recall: 1.000; unique parent documents: 2; context proxy tokens: 4223/8000
+Reference facts: 3/3; passages: 1/1
+Fact anchors: per-request cost attribution logs (cost-exporter)=yes; allocator-audit logs=yes; within 3 business days=yes
+Passage windows: Billing reconciliation disputes:=100%
+Citation validity: valid; cited IDs: dsid_229dd48e9b1d466a81ebaffe3ec84469
+API response ID: resp_02fd88eb67115709016b07897df22887d2a14ade41971051c3; status: completed; incomplete reason: None
+Tokens input/cached/output/reasoning/total: 3913/3910/100/0/4013
+Overall latency: 1.330s; API latency: 1.1760771999834105s
+Stage latency embedding/retrieval/generation: 0.010s/0.144s/1.176s
+Errors: None
+Seed chunks (rank | parent | chunk | similarity | char span):
+  1 | dsid_229dd48e9b1d466a81ebaffe3ec84469 | dsid_229dd48e9b1d466a81ebaffe3ec84469#8 | 0.658318 | 5851:6630
+  2 | dsid_229dd48e9b1d466a81ebaffe3ec84469 | dsid_229dd48e9b1d466a81ebaffe3ec84469#3 | 0.574699 | 2134:3027
+  3 | dsid_229dd48e9b1d466a81ebaffe3ec84469 | dsid_229dd48e9b1d466a81ebaffe3ec84469#7 | 0.572678 | 5067:5960
+  4 | dsid_229dd48e9b1d466a81ebaffe3ec84469 | dsid_229dd48e9b1d466a81ebaffe3ec84469#13 | 0.570110 | 9058:9661
+  5 | dsid_e6e15740b81b46e2914866dbb1ba54e4 | dsid_e6e15740b81b46e2914866dbb1ba54e4#9 | 0.568783 | 6804:7703
+Parent allocations (rank | parent | best similarity | seed ranks | reserved/allocated proxy tokens | included/excluded chars | selected chunk IDs):
+  1 | dsid_229dd48e9b1d466a81ebaffe3ec84469 | 0.658318 | 1,2,3,4 | 4000/2397 | 9661/0 | dsid_229dd48e9b1d466a81ebaffe3ec84469#0,dsid_229dd48e9b1d466a81ebaffe3ec84469#1,dsid_229dd48e9b1d466a81ebaffe3ec84469#2,dsid_229dd48e9b1d466a81ebaffe3ec84469#3,dsid_229dd48e9b1d466a81ebaffe3ec84469#4,dsid_229dd48e9b1d466a81ebaffe3ec84469#5,dsid_229dd48e9b1d466a81ebaffe3ec84469#6,dsid_229dd48e9b1d466a81ebaffe3ec84469#7,dsid_229dd48e9b1d466a81ebaffe3ec84469#8,dsid_229dd48e9b1d466a81ebaffe3ec84469#9,dsid_229dd48e9b1d466a81ebaffe3ec84469#10,dsid_229dd48e9b1d466a81ebaffe3ec84469#11,dsid_229dd48e9b1d466a81ebaffe3ec84469#12,dsid_229dd48e9b1d466a81ebaffe3ec84469#13
+  2 | dsid_e6e15740b81b46e2914866dbb1ba54e4 | 0.568783 | 5 | 4000/1826 | 7945/0 | dsid_e6e15740b81b46e2914866dbb1ba54e4#0,dsid_e6e15740b81b46e2914866dbb1ba54e4#1,dsid_e6e15740b81b46e2914866dbb1ba54e4#2,dsid_e6e15740b81b46e2914866dbb1ba54e4#3,dsid_e6e15740b81b46e2914866dbb1ba54e4#4,dsid_e6e15740b81b46e2914866dbb1ba54e4#5,dsid_e6e15740b81b46e2914866dbb1ba54e4#6,dsid_e6e15740b81b46e2914866dbb1ba54e4#7,dsid_e6e15740b81b46e2914866dbb1ba54e4#8,dsid_e6e15740b81b46e2914866dbb1ba54e4#9,dsid_e6e15740b81b46e2914866dbb1ba54e4#10
+Prompt spans (rank | parent | source chars | indexed chunk IDs and token positions):
+  1 | dsid_229dd48e9b1d466a81ebaffe3ec84469 | 0:9661 | dsid_229dd48e9b1d466a81ebaffe3ec84469#0[0:200],dsid_229dd48e9b1d466a81ebaffe3ec84469#1[170:370],dsid_229dd48e9b1d466a81ebaffe3ec84469#2[340:540],dsid_229dd48e9b1d466a81ebaffe3ec84469#3[510:710],dsid_229dd48e9b1d466a81ebaffe3ec84469#4[680:880],dsid_229dd48e9b1d466a81ebaffe3ec84469#5[850:1050],dsid_229dd48e9b1d466a81ebaffe3ec84469#6[1020:1220],dsid_229dd48e9b1d466a81ebaffe3ec84469#7[1190:1390],dsid_229dd48e9b1d466a81ebaffe3ec84469#8[1360:1560],dsid_229dd48e9b1d466a81ebaffe3ec84469#9[1530:1730],dsid_229dd48e9b1d466a81ebaffe3ec84469#10[1700:1900],dsid_229dd48e9b1d466a81ebaffe3ec84469#11[1870:2070],dsid_229dd48e9b1d466a81ebaffe3ec84469#12[2040:2240],dsid_229dd48e9b1d466a81ebaffe3ec84469#13[2210:2357]
+  2 | dsid_e6e15740b81b46e2914866dbb1ba54e4 | 0:7945 | dsid_e6e15740b81b46e2914866dbb1ba54e4#0[0:200],dsid_e6e15740b81b46e2914866dbb1ba54e4#1[170:370],dsid_e6e15740b81b46e2914866dbb1ba54e4#2[340:540],dsid_e6e15740b81b46e2914866dbb1ba54e4#3[510:710],dsid_e6e15740b81b46e2914866dbb1ba54e4#4[680:880],dsid_e6e15740b81b46e2914866dbb1ba54e4#5[850:1050],dsid_e6e15740b81b46e2914866dbb1ba54e4#6[1020:1220],dsid_e6e15740b81b46e2914866dbb1ba54e4#7[1190:1390],dsid_e6e15740b81b46e2914866dbb1ba54e4#8[1360:1560],dsid_e6e15740b81b46e2914866dbb1ba54e4#9[1530:1730],dsid_e6e15740b81b46e2914866dbb1ba54e4#10[1700:1788]
+Excluded source spans: 0
+Generated answer (verbatim):
+Operators should pull per-request cost attribution logs from `cost-exporter`. If the dispute stems from metering misattribution, they should replay allocations from `allocator-audit` logs. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+
+The credit or invoice adjustment should be applied within **3 business days**. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+
+============================================================================================
+D4: Which vendor security artifacts must be delivered for enterprise onboarding, and how recent must the penetration test be?
+Expected parent IDs (evaluation only): dsid_aeb0022d62bc43beb6549ba92e5655eb
+Reference facts (evaluation only): SOC2 Type II or equivalent attestation; executed DPA; penetration-test report or summary from last 12 months, or self-attestation
+-- neighbor2, proxy budget 6000 --
+Answer grade: PARTIAL; notes: Correct SOC2/equivalent, executed DPA, and 12-month penetration-test or self-attestation rule, but omits required network diagram, scoped access list, and KMS proof from the security gate.
+Document recall: 1.000; unique parent documents: 1; context proxy tokens: 1927/6000
+Reference facts: 3/3; passages: 1/1
+Fact anchors: Vendor SOC2 Type II=yes; Data processing agreement (DPA)=yes; Pen test report or summary (last 12 months)=yes
+Passage windows: Security Artifacts (deliverables)=100%
+Citation validity: valid; cited IDs: dsid_aeb0022d62bc43beb6549ba92e5655eb
+API response ID: resp_078fa7d4af864b5f016b078983407c87d28cad775ba09378ff; status: completed; incomplete reason: None
+Tokens input/cached/output/reasoning/total: 1851/1848/82/0/1933
+Overall latency: 1.326s; API latency: 1.257986000040546s
+Stage latency embedding/retrieval/generation: 0.009s/0.059s/1.258s
+Errors: None
+Seed chunks (rank | parent | chunk | similarity | char span):
+  1 | dsid_aeb0022d62bc43beb6549ba92e5655eb | dsid_aeb0022d62bc43beb6549ba92e5655eb#1 | 0.682594 | 884:1773
+  2 | dsid_aeb0022d62bc43beb6549ba92e5655eb | dsid_aeb0022d62bc43beb6549ba92e5655eb#0 | 0.618122 | 0:999
+  3 | dsid_aeb0022d62bc43beb6549ba92e5655eb | dsid_aeb0022d62bc43beb6549ba92e5655eb#5 | 0.596184 | 3622:4451
+  4 | dsid_aeb0022d62bc43beb6549ba92e5655eb | dsid_aeb0022d62bc43beb6549ba92e5655eb#13 | 0.592531 | 8951:9416
+  5 | dsid_aeb0022d62bc43beb6549ba92e5655eb | dsid_aeb0022d62bc43beb6549ba92e5655eb#4 | 0.590628 | 2983:3764
+Prompt spans (rank | parent | source chars | indexed chunk IDs and token positions):
+  1 | dsid_aeb0022d62bc43beb6549ba92e5655eb | 0:5827 | dsid_aeb0022d62bc43beb6549ba92e5655eb#0[0:200],dsid_aeb0022d62bc43beb6549ba92e5655eb#1[170:370],dsid_aeb0022d62bc43beb6549ba92e5655eb#2[340:540],dsid_aeb0022d62bc43beb6549ba92e5655eb#3[510:710],dsid_aeb0022d62bc43beb6549ba92e5655eb#4[680:880],dsid_aeb0022d62bc43beb6549ba92e5655eb#5[850:1050],dsid_aeb0022d62bc43beb6549ba92e5655eb#6[1020:1220],dsid_aeb0022d62bc43beb6549ba92e5655eb#7[1190:1390]
+  2 | dsid_aeb0022d62bc43beb6549ba92e5655eb | 7562:9416 | dsid_aeb0022d62bc43beb6549ba92e5655eb#11[1870:2070],dsid_aeb0022d62bc43beb6549ba92e5655eb#12[2040:2240],dsid_aeb0022d62bc43beb6549ba92e5655eb#13[2210:2333]
+Excluded source spans: 0
+Generated answer (verbatim):
+Required security artifacts are a SOC 2 Type II report or equivalent attestation (if applicable), an executed data processing agreement (DPA) with required clauses, and a penetration-test report or summary—or vendor self-attestation. The penetration test must be from the last 12 months. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+
+-- balanced6000, proxy budget 6000 --
+Answer grade: PARTIAL; notes: Correct SOC2/equivalent, executed DPA, and 12-month penetration-test or self-attestation rule, but omits required network diagram, scoped access list, and KMS proof from the security gate.
+Document recall: 1.000; unique parent documents: 1; context proxy tokens: 2370/6000
+Reference facts: 3/3; passages: 1/1
+Fact anchors: Vendor SOC2 Type II=yes; Data processing agreement (DPA)=yes; Pen test report or summary (last 12 months)=yes
+Passage windows: Security Artifacts (deliverables)=100%
+Citation validity: valid; cited IDs: dsid_aeb0022d62bc43beb6549ba92e5655eb
+API response ID: resp_0810d5131956d99e016b078984ad0487d2949aae1caed9d71c; status: completed; incomplete reason: None
+Tokens input/cached/output/reasoning/total: 2227/2224/97/0/2324
+Overall latency: 1.494s; API latency: 1.3820784999988973s
+Stage latency embedding/retrieval/generation: 0.011s/0.100s/1.382s
+Errors: None
+Seed chunks (rank | parent | chunk | similarity | char span):
+  1 | dsid_aeb0022d62bc43beb6549ba92e5655eb | dsid_aeb0022d62bc43beb6549ba92e5655eb#1 | 0.682594 | 884:1773
+  2 | dsid_aeb0022d62bc43beb6549ba92e5655eb | dsid_aeb0022d62bc43beb6549ba92e5655eb#0 | 0.618122 | 0:999
+  3 | dsid_aeb0022d62bc43beb6549ba92e5655eb | dsid_aeb0022d62bc43beb6549ba92e5655eb#5 | 0.596184 | 3622:4451
+  4 | dsid_aeb0022d62bc43beb6549ba92e5655eb | dsid_aeb0022d62bc43beb6549ba92e5655eb#13 | 0.592531 | 8951:9416
+  5 | dsid_aeb0022d62bc43beb6549ba92e5655eb | dsid_aeb0022d62bc43beb6549ba92e5655eb#4 | 0.590628 | 2983:3764
+Parent allocations (rank | parent | best similarity | seed ranks | reserved/allocated proxy tokens | included/excluded chars | selected chunk IDs):
+  1 | dsid_aeb0022d62bc43beb6549ba92e5655eb | 0.682594 | 1,2,3,4,5 | 6000/2370 | 9416/0 | dsid_aeb0022d62bc43beb6549ba92e5655eb#0,dsid_aeb0022d62bc43beb6549ba92e5655eb#1,dsid_aeb0022d62bc43beb6549ba92e5655eb#2,dsid_aeb0022d62bc43beb6549ba92e5655eb#3,dsid_aeb0022d62bc43beb6549ba92e5655eb#4,dsid_aeb0022d62bc43beb6549ba92e5655eb#5,dsid_aeb0022d62bc43beb6549ba92e5655eb#6,dsid_aeb0022d62bc43beb6549ba92e5655eb#7,dsid_aeb0022d62bc43beb6549ba92e5655eb#8,dsid_aeb0022d62bc43beb6549ba92e5655eb#9,dsid_aeb0022d62bc43beb6549ba92e5655eb#10,dsid_aeb0022d62bc43beb6549ba92e5655eb#11,dsid_aeb0022d62bc43beb6549ba92e5655eb#12,dsid_aeb0022d62bc43beb6549ba92e5655eb#13
+Prompt spans (rank | parent | source chars | indexed chunk IDs and token positions):
+  1 | dsid_aeb0022d62bc43beb6549ba92e5655eb | 0:9416 | dsid_aeb0022d62bc43beb6549ba92e5655eb#0[0:200],dsid_aeb0022d62bc43beb6549ba92e5655eb#1[170:370],dsid_aeb0022d62bc43beb6549ba92e5655eb#2[340:540],dsid_aeb0022d62bc43beb6549ba92e5655eb#3[510:710],dsid_aeb0022d62bc43beb6549ba92e5655eb#4[680:880],dsid_aeb0022d62bc43beb6549ba92e5655eb#5[850:1050],dsid_aeb0022d62bc43beb6549ba92e5655eb#6[1020:1220],dsid_aeb0022d62bc43beb6549ba92e5655eb#7[1190:1390],dsid_aeb0022d62bc43beb6549ba92e5655eb#8[1360:1560],dsid_aeb0022d62bc43beb6549ba92e5655eb#9[1530:1730],dsid_aeb0022d62bc43beb6549ba92e5655eb#10[1700:1900],dsid_aeb0022d62bc43beb6549ba92e5655eb#11[1870:2070],dsid_aeb0022d62bc43beb6549ba92e5655eb#12[2040:2240],dsid_aeb0022d62bc43beb6549ba92e5655eb#13[2210:2333]
+Excluded source spans: 0
+Generated answer (verbatim):
+Required vendor security artifacts include a SOC 2 Type II report or equivalent attestation (if applicable), an executed DPA, and a penetration-test report or summary—or a vendor self-attestation. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+
+The penetration test must be from the last 12 months. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+
+-- balanced8000, proxy budget 8000 --
+Answer grade: PARTIAL; notes: Correct SOC2/equivalent, executed DPA, and 12-month penetration-test or self-attestation rule, but omits required network diagram, scoped access list, and KMS proof from the security gate.
+Document recall: 1.000; unique parent documents: 1; context proxy tokens: 2370/8000
+Reference facts: 3/3; passages: 1/1
+Fact anchors: Vendor SOC2 Type II=yes; Data processing agreement (DPA)=yes; Pen test report or summary (last 12 months)=yes
+Passage windows: Security Artifacts (deliverables)=100%
+Citation validity: valid; cited IDs: dsid_aeb0022d62bc43beb6549ba92e5655eb
+API response ID: resp_07c814c1decfa4e4016b078986289087d29a02cb9ff1238c45; status: completed; incomplete reason: None
+Tokens input/cached/output/reasoning/total: 2227/2224/75/0/2302
+Overall latency: 1.355s; API latency: 1.24414969998179s
+Stage latency embedding/retrieval/generation: 0.009s/0.101s/1.244s
+Errors: None
+Seed chunks (rank | parent | chunk | similarity | char span):
+  1 | dsid_aeb0022d62bc43beb6549ba92e5655eb | dsid_aeb0022d62bc43beb6549ba92e5655eb#1 | 0.682594 | 884:1773
+  2 | dsid_aeb0022d62bc43beb6549ba92e5655eb | dsid_aeb0022d62bc43beb6549ba92e5655eb#0 | 0.618122 | 0:999
+  3 | dsid_aeb0022d62bc43beb6549ba92e5655eb | dsid_aeb0022d62bc43beb6549ba92e5655eb#5 | 0.596184 | 3622:4451
+  4 | dsid_aeb0022d62bc43beb6549ba92e5655eb | dsid_aeb0022d62bc43beb6549ba92e5655eb#13 | 0.592531 | 8951:9416
+  5 | dsid_aeb0022d62bc43beb6549ba92e5655eb | dsid_aeb0022d62bc43beb6549ba92e5655eb#4 | 0.590628 | 2983:3764
+Parent allocations (rank | parent | best similarity | seed ranks | reserved/allocated proxy tokens | included/excluded chars | selected chunk IDs):
+  1 | dsid_aeb0022d62bc43beb6549ba92e5655eb | 0.682594 | 1,2,3,4,5 | 8000/2370 | 9416/0 | dsid_aeb0022d62bc43beb6549ba92e5655eb#0,dsid_aeb0022d62bc43beb6549ba92e5655eb#1,dsid_aeb0022d62bc43beb6549ba92e5655eb#2,dsid_aeb0022d62bc43beb6549ba92e5655eb#3,dsid_aeb0022d62bc43beb6549ba92e5655eb#4,dsid_aeb0022d62bc43beb6549ba92e5655eb#5,dsid_aeb0022d62bc43beb6549ba92e5655eb#6,dsid_aeb0022d62bc43beb6549ba92e5655eb#7,dsid_aeb0022d62bc43beb6549ba92e5655eb#8,dsid_aeb0022d62bc43beb6549ba92e5655eb#9,dsid_aeb0022d62bc43beb6549ba92e5655eb#10,dsid_aeb0022d62bc43beb6549ba92e5655eb#11,dsid_aeb0022d62bc43beb6549ba92e5655eb#12,dsid_aeb0022d62bc43beb6549ba92e5655eb#13
+Prompt spans (rank | parent | source chars | indexed chunk IDs and token positions):
+  1 | dsid_aeb0022d62bc43beb6549ba92e5655eb | 0:9416 | dsid_aeb0022d62bc43beb6549ba92e5655eb#0[0:200],dsid_aeb0022d62bc43beb6549ba92e5655eb#1[170:370],dsid_aeb0022d62bc43beb6549ba92e5655eb#2[340:540],dsid_aeb0022d62bc43beb6549ba92e5655eb#3[510:710],dsid_aeb0022d62bc43beb6549ba92e5655eb#4[680:880],dsid_aeb0022d62bc43beb6549ba92e5655eb#5[850:1050],dsid_aeb0022d62bc43beb6549ba92e5655eb#6[1020:1220],dsid_aeb0022d62bc43beb6549ba92e5655eb#7[1190:1390],dsid_aeb0022d62bc43beb6549ba92e5655eb#8[1360:1560],dsid_aeb0022d62bc43beb6549ba92e5655eb#9[1530:1730],dsid_aeb0022d62bc43beb6549ba92e5655eb#10[1700:1900],dsid_aeb0022d62bc43beb6549ba92e5655eb#11[1870:2070],dsid_aeb0022d62bc43beb6549ba92e5655eb#12[2040:2240],dsid_aeb0022d62bc43beb6549ba92e5655eb#13[2210:2333]
+Excluded source spans: 0
+Generated answer (verbatim):
+Required vendor security artifacts include a SOC 2 Type II report or equivalent attestation, an executed DPA with required clauses, and a penetration-test report or summary—or vendor self-attestation. The penetration test must be from the last 12 months. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+
+============================================================================================
+D5: What conditions trigger immediate rollback of a third-party vendor cutover, and which teams take the first actions?
+Expected parent IDs (evaluation only): dsid_aeb0022d62bc43beb6549ba92e5655eb
+Reference facts (evaluation only): sustained error above 2% for 10 minutes; p95 latency above 2x baseline for 10 minutes; data leakage or unauthorized access; CSM, Onboarding Eng, SRE, and Security actions
+-- neighbor2, proxy budget 6000 --
+Answer grade: PASS; notes: Correct rollback thresholds and CSM, Onboarding Engineering, SRE, and Security actions.
+Document recall: 1.000; unique parent documents: 5; context proxy tokens: 3916/6000
+Reference facts: 4/4; passages: 1/1
+Fact anchors: sustained error rate > 2%=yes; latency p95 > 2x baseline=yes; evidence of data leakage or unauthorized access=yes; Security initiates a focused log and access audit=yes
+Passage windows: Rollback Procedure (abbreviated)=100%
+Citation validity: valid; cited IDs: dsid_aeb0022d62bc43beb6549ba92e5655eb
+API response ID: resp_0578451882db425f016b07898baa4887d28d8a1cb71debc772; status: completed; incomplete reason: None
+Tokens input/cached/output/reasoning/total: 3690/3687/144/0/3834
+Overall latency: 1.847s; API latency: 1.5853907999699004s
+Stage latency embedding/retrieval/generation: 0.008s/0.253s/1.585s
+Errors: None
+Seed chunks (rank | parent | chunk | similarity | char span):
+  1 | dsid_aeb0022d62bc43beb6549ba92e5655eb | dsid_aeb0022d62bc43beb6549ba92e5655eb#7 | 0.515079 | 4969:5827
+  2 | dsid_fe07ec3d8dde49efae487e6fadc66a77 | dsid_fe07ec3d8dde49efae487e6fadc66a77#0 | 0.484051 | 0:907
+  3 | dsid_acee689605e347beb279ea050e9be1db | dsid_acee689605e347beb279ea050e9be1db#10 | 0.460144 | 5732:6427
+  4 | dsid_fef4af870c504a648ecce14b43b4bc58 | dsid_fef4af870c504a648ecce14b43b4bc58#7 | 0.456361 | 4320:5032
+  5 | dsid_405c9c32d0f34f998276f1a84f720fd4 | dsid_405c9c32d0f34f998276f1a84f720fd4#2 | 0.453827 | 1607:2463
+Prompt spans (rank | parent | source chars | indexed chunk IDs and token positions):
+  1 | dsid_aeb0022d62bc43beb6549ba92e5655eb | 3622:7086 | dsid_aeb0022d62bc43beb6549ba92e5655eb#5[850:1050],dsid_aeb0022d62bc43beb6549ba92e5655eb#6[1020:1220],dsid_aeb0022d62bc43beb6549ba92e5655eb#7[1190:1390],dsid_aeb0022d62bc43beb6549ba92e5655eb#8[1360:1560],dsid_aeb0022d62bc43beb6549ba92e5655eb#9[1530:1730]
+  2 | dsid_fe07ec3d8dde49efae487e6fadc66a77 | 0:2359 | dsid_fe07ec3d8dde49efae487e6fadc66a77#0[0:200],dsid_fe07ec3d8dde49efae487e6fadc66a77#1[170:370],dsid_fe07ec3d8dde49efae487e6fadc66a77#2[340:540]
+  3 | dsid_acee689605e347beb279ea050e9be1db | 4556:6728 | dsid_acee689605e347beb279ea050e9be1db#8[1360:1560],dsid_acee689605e347beb279ea050e9be1db#9[1530:1730],dsid_acee689605e347beb279ea050e9be1db#10[1700:1900],dsid_acee689605e347beb279ea050e9be1db#11[1870:1998]
+  4 | dsid_fef4af870c504a648ecce14b43b4bc58 | 3156:5896 | dsid_fef4af870c504a648ecce14b43b4bc58#5[850:1050],dsid_fef4af870c504a648ecce14b43b4bc58#6[1020:1220],dsid_fef4af870c504a648ecce14b43b4bc58#7[1190:1390],dsid_fef4af870c504a648ecce14b43b4bc58#8[1360:1560],dsid_fef4af870c504a648ecce14b43b4bc58#9[1530:1645]
+  5 | dsid_405c9c32d0f34f998276f1a84f720fd4 | 0:4102 | dsid_405c9c32d0f34f998276f1a84f720fd4#0[0:200],dsid_405c9c32d0f34f998276f1a84f720fd4#1[170:370],dsid_405c9c32d0f34f998276f1a84f720fd4#2[340:540],dsid_405c9c32d0f34f998276f1a84f720fd4#3[510:710],dsid_405c9c32d0f34f998276f1a84f720fd4#4[680:880]
+Excluded source spans: 0
+Generated answer (verbatim):
+Immediate rollback is triggered by any of these conditions: sustained error rate above 2% p95 for 10 consecutive minutes, latency p95 above twice baseline for 10 consecutive minutes, or evidence of data leakage or unauthorized access. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+
+The CSM first alerts stakeholders and opens an incident; Onboarding Engineering then switches routing back to the previous integration or blocks the vendor’s egress IPs. SRE verifies the rollback and runs smoke tests, while Security starts a focused log and access audit. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+
+-- balanced6000, proxy budget 6000 --
+Answer grade: PASS; notes: Correct rollback thresholds and CSM, Onboarding Engineering, SRE, and Security actions.
+Document recall: 1.000; unique parent documents: 5; context proxy tokens: 5963/6000
+Reference facts: 4/4; passages: 1/1
+Fact anchors: sustained error rate > 2%=yes; latency p95 > 2x baseline=yes; evidence of data leakage or unauthorized access=yes; Security initiates a focused log and access audit=yes
+Passage windows: Rollback Procedure (abbreviated)=100%
+Citation validity: valid; cited IDs: dsid_aeb0022d62bc43beb6549ba92e5655eb
+API response ID: resp_03b424f0bebc7121016b078987bbe087d28438d636db036738; status: completed; incomplete reason: None
+Tokens input/cached/output/reasoning/total: 5535/0/146/0/5681
+Overall latency: 1.910s; API latency: 1.5734855000046082s
+Stage latency embedding/retrieval/generation: 0.011s/0.326s/1.574s
+Errors: None
+Seed chunks (rank | parent | chunk | similarity | char span):
+  1 | dsid_aeb0022d62bc43beb6549ba92e5655eb | dsid_aeb0022d62bc43beb6549ba92e5655eb#7 | 0.515079 | 4969:5827
+  2 | dsid_fe07ec3d8dde49efae487e6fadc66a77 | dsid_fe07ec3d8dde49efae487e6fadc66a77#0 | 0.484051 | 0:907
+  3 | dsid_acee689605e347beb279ea050e9be1db | dsid_acee689605e347beb279ea050e9be1db#10 | 0.460144 | 5732:6427
+  4 | dsid_fef4af870c504a648ecce14b43b4bc58 | dsid_fef4af870c504a648ecce14b43b4bc58#7 | 0.456361 | 4320:5032
+  5 | dsid_405c9c32d0f34f998276f1a84f720fd4 | dsid_405c9c32d0f34f998276f1a84f720fd4#2 | 0.453827 | 1607:2463
+Parent allocations (rank | parent | best similarity | seed ranks | reserved/allocated proxy tokens | included/excluded chars | selected chunk IDs):
+  1 | dsid_aeb0022d62bc43beb6549ba92e5655eb | 0.515079 | 1 | 1200/1257 | 4660/4756 | dsid_aeb0022d62bc43beb6549ba92e5655eb#4,dsid_aeb0022d62bc43beb6549ba92e5655eb#5,dsid_aeb0022d62bc43beb6549ba92e5655eb#6,dsid_aeb0022d62bc43beb6549ba92e5655eb#7,dsid_aeb0022d62bc43beb6549ba92e5655eb#8,dsid_aeb0022d62bc43beb6549ba92e5655eb#9,dsid_aeb0022d62bc43beb6549ba92e5655eb#10
+  2 | dsid_fe07ec3d8dde49efae487e6fadc66a77 | 0.484051 | 2 | 1200/753 | 3135/0 | dsid_fe07ec3d8dde49efae487e6fadc66a77#0,dsid_fe07ec3d8dde49efae487e6fadc66a77#1,dsid_fe07ec3d8dde49efae487e6fadc66a77#2,dsid_fe07ec3d8dde49efae487e6fadc66a77#3,dsid_fe07ec3d8dde49efae487e6fadc66a77#4
+  3 | dsid_acee689605e347beb279ea050e9be1db | 0.460144 | 3 | 1200/1355 | 4455/2273 | dsid_acee689605e347beb279ea050e9be1db#4,dsid_acee689605e347beb279ea050e9be1db#5,dsid_acee689605e347beb279ea050e9be1db#6,dsid_acee689605e347beb279ea050e9be1db#7,dsid_acee689605e347beb279ea050e9be1db#8,dsid_acee689605e347beb279ea050e9be1db#9,dsid_acee689605e347beb279ea050e9be1db#10,dsid_acee689605e347beb279ea050e9be1db#11
+  4 | dsid_fef4af870c504a648ecce14b43b4bc58 | 0.456361 | 4 | 1200/1332 | 4673/1223 | dsid_fef4af870c504a648ecce14b43b4bc58#2,dsid_fef4af870c504a648ecce14b43b4bc58#3,dsid_fef4af870c504a648ecce14b43b4bc58#4,dsid_fef4af870c504a648ecce14b43b4bc58#5,dsid_fef4af870c504a648ecce14b43b4bc58#6,dsid_fef4af870c504a648ecce14b43b4bc58#7,dsid_fef4af870c504a648ecce14b43b4bc58#8,dsid_fef4af870c504a648ecce14b43b4bc58#9
+  5 | dsid_405c9c32d0f34f998276f1a84f720fd4 | 0.453827 | 5 | 1200/1266 | 5488/603 | dsid_405c9c32d0f34f998276f1a84f720fd4#0,dsid_405c9c32d0f34f998276f1a84f720fd4#1,dsid_405c9c32d0f34f998276f1a84f720fd4#2,dsid_405c9c32d0f34f998276f1a84f720fd4#3,dsid_405c9c32d0f34f998276f1a84f720fd4#4,dsid_405c9c32d0f34f998276f1a84f720fd4#5,dsid_405c9c32d0f34f998276f1a84f720fd4#6
+Prompt spans (rank | parent | source chars | indexed chunk IDs and token positions):
+  1 | dsid_aeb0022d62bc43beb6549ba92e5655eb | 2983:7643 | dsid_aeb0022d62bc43beb6549ba92e5655eb#4[680:880],dsid_aeb0022d62bc43beb6549ba92e5655eb#5[850:1050],dsid_aeb0022d62bc43beb6549ba92e5655eb#6[1020:1220],dsid_aeb0022d62bc43beb6549ba92e5655eb#7[1190:1390],dsid_aeb0022d62bc43beb6549ba92e5655eb#8[1360:1560],dsid_aeb0022d62bc43beb6549ba92e5655eb#9[1530:1730],dsid_aeb0022d62bc43beb6549ba92e5655eb#10[1700:1900]
+  2 | dsid_fe07ec3d8dde49efae487e6fadc66a77 | 0:3135 | dsid_fe07ec3d8dde49efae487e6fadc66a77#0[0:200],dsid_fe07ec3d8dde49efae487e6fadc66a77#1[170:370],dsid_fe07ec3d8dde49efae487e6fadc66a77#2[340:540],dsid_fe07ec3d8dde49efae487e6fadc66a77#3[510:710],dsid_fe07ec3d8dde49efae487e6fadc66a77#4[680:716]
+  3 | dsid_acee689605e347beb279ea050e9be1db | 2273:6728 | dsid_acee689605e347beb279ea050e9be1db#4[680:880],dsid_acee689605e347beb279ea050e9be1db#5[850:1050],dsid_acee689605e347beb279ea050e9be1db#6[1020:1220],dsid_acee689605e347beb279ea050e9be1db#7[1190:1390],dsid_acee689605e347beb279ea050e9be1db#8[1360:1560],dsid_acee689605e347beb279ea050e9be1db#9[1530:1730],dsid_acee689605e347beb279ea050e9be1db#10[1700:1900],dsid_acee689605e347beb279ea050e9be1db#11[1870:1998]
+  4 | dsid_fef4af870c504a648ecce14b43b4bc58 | 1223:5896 | dsid_fef4af870c504a648ecce14b43b4bc58#2[340:540],dsid_fef4af870c504a648ecce14b43b4bc58#3[510:710],dsid_fef4af870c504a648ecce14b43b4bc58#4[680:880],dsid_fef4af870c504a648ecce14b43b4bc58#5[850:1050],dsid_fef4af870c504a648ecce14b43b4bc58#6[1020:1220],dsid_fef4af870c504a648ecce14b43b4bc58#7[1190:1390],dsid_fef4af870c504a648ecce14b43b4bc58#8[1360:1560],dsid_fef4af870c504a648ecce14b43b4bc58#9[1530:1645]
+  5 | dsid_405c9c32d0f34f998276f1a84f720fd4 | 0:5488 | dsid_405c9c32d0f34f998276f1a84f720fd4#0[0:200],dsid_405c9c32d0f34f998276f1a84f720fd4#1[170:370],dsid_405c9c32d0f34f998276f1a84f720fd4#2[340:540],dsid_405c9c32d0f34f998276f1a84f720fd4#3[510:710],dsid_405c9c32d0f34f998276f1a84f720fd4#4[680:880],dsid_405c9c32d0f34f998276f1a84f720fd4#5[850:1050],dsid_405c9c32d0f34f998276f1a84f720fd4#6[1020:1220]
+Excluded source spans: 5
+  dsid_aeb0022d62bc43beb6549ba92e5655eb | 0:2983 | context_token_budget | estimated proxy tokens 717 | indexed chunks dsid_aeb0022d62bc43beb6549ba92e5655eb#0,dsid_aeb0022d62bc43beb6549ba92e5655eb#1,dsid_aeb0022d62bc43beb6549ba92e5655eb#2,dsid_aeb0022d62bc43beb6549ba92e5655eb#3
+  dsid_aeb0022d62bc43beb6549ba92e5655eb | 7643:9416 | context_token_budget | estimated proxy tokens 470 | indexed chunks dsid_aeb0022d62bc43beb6549ba92e5655eb#11,dsid_aeb0022d62bc43beb6549ba92e5655eb#12,dsid_aeb0022d62bc43beb6549ba92e5655eb#13
+  dsid_acee689605e347beb279ea050e9be1db | 0:2273 | context_token_budget | estimated proxy tokens 717 | indexed chunks dsid_acee689605e347beb279ea050e9be1db#0,dsid_acee689605e347beb279ea050e9be1db#1,dsid_acee689605e347beb279ea050e9be1db#2,dsid_acee689605e347beb279ea050e9be1db#3
+  dsid_fef4af870c504a648ecce14b43b4bc58 | 0:1223 | context_token_budget | estimated proxy tokens 367 | indexed chunks dsid_fef4af870c504a648ecce14b43b4bc58#0,dsid_fef4af870c504a648ecce14b43b4bc58#1
+  dsid_405c9c32d0f34f998276f1a84f720fd4 | 5488:6091 | context_token_budget | estimated proxy tokens 186 | indexed chunks dsid_405c9c32d0f34f998276f1a84f720fd4#7
+Generated answer (verbatim):
+Immediate rollback is triggered by any of the following: sustained error rate above 2% at p95 for 10 consecutive minutes; p95 latency above twice baseline for 10 consecutive minutes; or evidence of data leakage or unauthorized access. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+
+First, the CSM alerts stakeholders and opens an incident. Then Onboarding Engineering switches routing back to the previous integration (or blocks the vendor’s egress IPs); SRE verifies the rollback and runs smoke tests; Security begins a focused log and access audit. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+
+-- balanced8000, proxy budget 8000 --
+Answer grade: PASS; notes: Correct rollback thresholds and CSM, Onboarding Engineering, SRE, and Security actions.
+Document recall: 1.000; unique parent documents: 5; context proxy tokens: 7896/8000
+Reference facts: 4/4; passages: 1/1
+Fact anchors: sustained error rate > 2%=yes; latency p95 > 2x baseline=yes; evidence of data leakage or unauthorized access=yes; Security initiates a focused log and access audit=yes
+Passage windows: Rollback Procedure (abbreviated)=100%
+Citation validity: valid; cited IDs: dsid_aeb0022d62bc43beb6549ba92e5655eb
+API response ID: resp_03e2184da1b02dc7016b078989a0b487d2bd226228b3dd9458; status: completed; incomplete reason: None
+Tokens input/cached/output/reasoning/total: 7295/0/148/0/7443
+Overall latency: 2.062s; API latency: 1.7618834000313655s
+Stage latency embedding/retrieval/generation: 0.012s/0.289s/1.762s
+Errors: None
+Seed chunks (rank | parent | chunk | similarity | char span):
+  1 | dsid_aeb0022d62bc43beb6549ba92e5655eb | dsid_aeb0022d62bc43beb6549ba92e5655eb#7 | 0.515079 | 4969:5827
+  2 | dsid_fe07ec3d8dde49efae487e6fadc66a77 | dsid_fe07ec3d8dde49efae487e6fadc66a77#0 | 0.484051 | 0:907
+  3 | dsid_acee689605e347beb279ea050e9be1db | dsid_acee689605e347beb279ea050e9be1db#10 | 0.460144 | 5732:6427
+  4 | dsid_fef4af870c504a648ecce14b43b4bc58 | dsid_fef4af870c504a648ecce14b43b4bc58#7 | 0.456361 | 4320:5032
+  5 | dsid_405c9c32d0f34f998276f1a84f720fd4 | dsid_405c9c32d0f34f998276f1a84f720fd4#2 | 0.453827 | 1607:2463
+Parent allocations (rank | parent | best similarity | seed ranks | reserved/allocated proxy tokens | included/excluded chars | selected chunk IDs):
+  1 | dsid_aeb0022d62bc43beb6549ba92e5655eb | 0.515079 | 1 | 1600/2370 | 9416/0 | dsid_aeb0022d62bc43beb6549ba92e5655eb#0,dsid_aeb0022d62bc43beb6549ba92e5655eb#1,dsid_aeb0022d62bc43beb6549ba92e5655eb#2,dsid_aeb0022d62bc43beb6549ba92e5655eb#3,dsid_aeb0022d62bc43beb6549ba92e5655eb#4,dsid_aeb0022d62bc43beb6549ba92e5655eb#5,dsid_aeb0022d62bc43beb6549ba92e5655eb#6,dsid_aeb0022d62bc43beb6549ba92e5655eb#7,dsid_aeb0022d62bc43beb6549ba92e5655eb#8,dsid_aeb0022d62bc43beb6549ba92e5655eb#9,dsid_aeb0022d62bc43beb6549ba92e5655eb#10,dsid_aeb0022d62bc43beb6549ba92e5655eb#11,dsid_aeb0022d62bc43beb6549ba92e5655eb#12,dsid_aeb0022d62bc43beb6549ba92e5655eb#13
+  2 | dsid_fe07ec3d8dde49efae487e6fadc66a77 | 0.484051 | 2 | 1600/753 | 3135/0 | dsid_fe07ec3d8dde49efae487e6fadc66a77#0,dsid_fe07ec3d8dde49efae487e6fadc66a77#1,dsid_fe07ec3d8dde49efae487e6fadc66a77#2,dsid_fe07ec3d8dde49efae487e6fadc66a77#3,dsid_fe07ec3d8dde49efae487e6fadc66a77#4
+  3 | dsid_acee689605e347beb279ea050e9be1db | 0.460144 | 3 | 1600/1695 | 5653/1075 | dsid_acee689605e347beb279ea050e9be1db#2,dsid_acee689605e347beb279ea050e9be1db#3,dsid_acee689605e347beb279ea050e9be1db#4,dsid_acee689605e347beb279ea050e9be1db#5,dsid_acee689605e347beb279ea050e9be1db#6,dsid_acee689605e347beb279ea050e9be1db#7,dsid_acee689605e347beb279ea050e9be1db#8,dsid_acee689605e347beb279ea050e9be1db#9,dsid_acee689605e347beb279ea050e9be1db#10,dsid_acee689605e347beb279ea050e9be1db#11
+  4 | dsid_fef4af870c504a648ecce14b43b4bc58 | 0.456361 | 4 | 1600/1672 | 5896/0 | dsid_fef4af870c504a648ecce14b43b4bc58#0,dsid_fef4af870c504a648ecce14b43b4bc58#1,dsid_fef4af870c504a648ecce14b43b4bc58#2,dsid_fef4af870c504a648ecce14b43b4bc58#3,dsid_fef4af870c504a648ecce14b43b4bc58#4,dsid_fef4af870c504a648ecce14b43b4bc58#5,dsid_fef4af870c504a648ecce14b43b4bc58#6,dsid_fef4af870c504a648ecce14b43b4bc58#7,dsid_fef4af870c504a648ecce14b43b4bc58#8,dsid_fef4af870c504a648ecce14b43b4bc58#9
+  5 | dsid_405c9c32d0f34f998276f1a84f720fd4 | 0.453827 | 5 | 1600/1406 | 6091/0 | dsid_405c9c32d0f34f998276f1a84f720fd4#0,dsid_405c9c32d0f34f998276f1a84f720fd4#1,dsid_405c9c32d0f34f998276f1a84f720fd4#2,dsid_405c9c32d0f34f998276f1a84f720fd4#3,dsid_405c9c32d0f34f998276f1a84f720fd4#4,dsid_405c9c32d0f34f998276f1a84f720fd4#5,dsid_405c9c32d0f34f998276f1a84f720fd4#6,dsid_405c9c32d0f34f998276f1a84f720fd4#7
+Prompt spans (rank | parent | source chars | indexed chunk IDs and token positions):
+  1 | dsid_aeb0022d62bc43beb6549ba92e5655eb | 0:9416 | dsid_aeb0022d62bc43beb6549ba92e5655eb#0[0:200],dsid_aeb0022d62bc43beb6549ba92e5655eb#1[170:370],dsid_aeb0022d62bc43beb6549ba92e5655eb#2[340:540],dsid_aeb0022d62bc43beb6549ba92e5655eb#3[510:710],dsid_aeb0022d62bc43beb6549ba92e5655eb#4[680:880],dsid_aeb0022d62bc43beb6549ba92e5655eb#5[850:1050],dsid_aeb0022d62bc43beb6549ba92e5655eb#6[1020:1220],dsid_aeb0022d62bc43beb6549ba92e5655eb#7[1190:1390],dsid_aeb0022d62bc43beb6549ba92e5655eb#8[1360:1560],dsid_aeb0022d62bc43beb6549ba92e5655eb#9[1530:1730],dsid_aeb0022d62bc43beb6549ba92e5655eb#10[1700:1900],dsid_aeb0022d62bc43beb6549ba92e5655eb#11[1870:2070],dsid_aeb0022d62bc43beb6549ba92e5655eb#12[2040:2240],dsid_aeb0022d62bc43beb6549ba92e5655eb#13[2210:2333]
+  2 | dsid_fe07ec3d8dde49efae487e6fadc66a77 | 0:3135 | dsid_fe07ec3d8dde49efae487e6fadc66a77#0[0:200],dsid_fe07ec3d8dde49efae487e6fadc66a77#1[170:370],dsid_fe07ec3d8dde49efae487e6fadc66a77#2[340:540],dsid_fe07ec3d8dde49efae487e6fadc66a77#3[510:710],dsid_fe07ec3d8dde49efae487e6fadc66a77#4[680:716]
+  3 | dsid_acee689605e347beb279ea050e9be1db | 1075:6728 | dsid_acee689605e347beb279ea050e9be1db#2[340:540],dsid_acee689605e347beb279ea050e9be1db#3[510:710],dsid_acee689605e347beb279ea050e9be1db#4[680:880],dsid_acee689605e347beb279ea050e9be1db#5[850:1050],dsid_acee689605e347beb279ea050e9be1db#6[1020:1220],dsid_acee689605e347beb279ea050e9be1db#7[1190:1390],dsid_acee689605e347beb279ea050e9be1db#8[1360:1560],dsid_acee689605e347beb279ea050e9be1db#9[1530:1730],dsid_acee689605e347beb279ea050e9be1db#10[1700:1900],dsid_acee689605e347beb279ea050e9be1db#11[1870:1998]
+  4 | dsid_fef4af870c504a648ecce14b43b4bc58 | 0:5896 | dsid_fef4af870c504a648ecce14b43b4bc58#0[0:200],dsid_fef4af870c504a648ecce14b43b4bc58#1[170:370],dsid_fef4af870c504a648ecce14b43b4bc58#2[340:540],dsid_fef4af870c504a648ecce14b43b4bc58#3[510:710],dsid_fef4af870c504a648ecce14b43b4bc58#4[680:880],dsid_fef4af870c504a648ecce14b43b4bc58#5[850:1050],dsid_fef4af870c504a648ecce14b43b4bc58#6[1020:1220],dsid_fef4af870c504a648ecce14b43b4bc58#7[1190:1390],dsid_fef4af870c504a648ecce14b43b4bc58#8[1360:1560],dsid_fef4af870c504a648ecce14b43b4bc58#9[1530:1645]
+  5 | dsid_405c9c32d0f34f998276f1a84f720fd4 | 0:6091 | dsid_405c9c32d0f34f998276f1a84f720fd4#0[0:200],dsid_405c9c32d0f34f998276f1a84f720fd4#1[170:370],dsid_405c9c32d0f34f998276f1a84f720fd4#2[340:540],dsid_405c9c32d0f34f998276f1a84f720fd4#3[510:710],dsid_405c9c32d0f34f998276f1a84f720fd4#4[680:880],dsid_405c9c32d0f34f998276f1a84f720fd4#5[850:1050],dsid_405c9c32d0f34f998276f1a84f720fd4#6[1020:1220],dsid_405c9c32d0f34f998276f1a84f720fd4#7[1190:1360]
+Excluded source spans: 1
+  dsid_acee689605e347beb279ea050e9be1db | 0:1075 | context_token_budget | estimated proxy tokens 377 | indexed chunks dsid_acee689605e347beb279ea050e9be1db#0,dsid_acee689605e347beb279ea050e9be1db#1
+Generated answer (verbatim):
+Immediate rollback is triggered by any of these conditions: sustained p95 error rate above 2% for 10 consecutive minutes, p95 latency above twice baseline for 10 consecutive minutes, or evidence of data leakage or unauthorized access. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+
+First, the CSM alerts stakeholders and opens an incident in the tracker. Then Onboarding Engineering switches routing back to the previous integration—or blocks the vendor’s egress IPs—and SRE verifies the rollback and runs smoke tests. Security then performs a focused log and access audit. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+
+Regression tests: python -m pytest -q -> 25 passed, 1 skipped.
+Post-run audit: all 24 cells used identical seed hits per question; context matched original source spans, respected budgets and per-hit caps, and included plus excluded spans covered each V8 parent exactly once in source order.

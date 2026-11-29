@@ -1,0 +1,530 @@
+RAG token-aware chunk evaluation (v5)
+Run time: 2026-11-25T19:28:09-05:00
+Branch: feature/token-aware-chunking
+Evaluation corpus: unchanged 212-document data/derived/evaluation_coverage/documents.parquet
+Evaluation corpus SHA-256: f12d4c15982d48e64c280368b0eb30f1ff4c169bde1363f6d4bcdfd91b7b4152
+V4 result SHA-256: a8cf726f5751c56167885bac7095e18af8507f921a4a3d874d76df896582cad6
+Embedding: sentence-transformers/all-MiniLM-L6-v2 @ 1110a243fdf4706b3f48f1d95db1a4f5529b4d41; model input limit 256 tokens
+LLM: openai / gpt-6-luna; max_output_tokens=2048
+Retrieval: cosine pgvector search, top 5 hits; V4 searches whole documents, V5 searches positioned chunks.
+The OpenAI prompt construction, response completion handling, and citation validation are unchanged.
+The three original V4 question results are reused from rag_test_results_v4.txt; the five diagnostic questions were newly run on both indexes.
+All V5 questions were newly run; each API call was independent with no conversation history.
+
+Index and truncation inventory
+  V4 documents/vectors: 212
+  V5 chunks/vectors: 2532 (newly indexed this run: 0)
+  Initial isolated build indexed 2532 chunks; evaluation and repeat verification indexed 0 additional chunks.
+  V5 parent documents: 212
+  V5 body chunk size/overlap: 200/30 tokenizer tokens
+  V5 maximum complete embedding-input tokens: 231/256
+  V4 embeddings exceeding the 256-token limit: 212/212 documents; 365618 tokenized input tokens beyond the 256-token limit in aggregate (including special tokens)
+  V5 embedding inputs exceeding the 256-token limit: 0; source-character coverage verified for every parent document
+  V4 index table size (including indexes/TOAST): 1597440 bytes; database size: 9647795 bytes
+  V5 index table size (including indexes/TOAST): 9461760 bytes; database size: 17733299 bytes
+
+================================================================================
+Q1: What is the purpose of the perf-canary service, and what performance metrics does it collect?
+================================================================================
+Expected parent document IDs: dsid_e54ef48bae78474684a957cf613d47d5
+Reference facts (held outside retrieval prompts): perf-canary is a synthetic inference workload; latency and throughput metrics
+
+V4 document index
+  Document recall@5: 1.000
+  Distinct parent documents in top 5: 5
+  API status: completed
+  Incomplete reason: N/A
+  Response ID: resp_02aab687eb290b26016b0730ebf96087d2b3e754d695e1fa95
+  Tokens input/cached/output/reasoning/total: 11099/11096/116/0/11215
+  Response latency: 2.957 seconds
+  API latency: 2.835 seconds
+  Citation validity: valid
+  Cited IDs: dsid_e54ef48bae78474684a957cf613d47d5
+  Errors: None
+  Retrieved hits:
+    1. dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#0 | similarity=0.715073
+    2. dsid_cb51d298d4ea4b5c83ea6b5d44059ec9 | dsid_cb51d298d4ea4b5c83ea6b5d44059ec9#0 | similarity=0.608398
+    3. dsid_9176c95ed91945db99211f421abd7f5f | dsid_9176c95ed91945db99211f421abd7f5f#0 | similarity=0.453721
+    4. dsid_09066290ae1147e3ae48e177f3303fd2 | dsid_09066290ae1147e3ae48e177f3303fd2#0 | similarity=0.444899
+    5. dsid_85fcc4e803c04e9dbb1bfb774834496b | dsid_85fcc4e803c04e9dbb1bfb774834496b#0 | similarity=0.438061
+  Generated answer:
+perf-canary is an always-on synthetic workload that calls internal inference endpoints for a curated set of models. It is used to monitor performance while staying within an overhead budget and without capturing or emitting customer data. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+It collects latency percentiles (p50/p95/p99), tokens per second, prefill/decode performance, queueing time, and batch statistics. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+V5 chunk index
+  Document recall@5: 1.000
+  Distinct parent documents in top 5: 3
+  API status: completed
+  Incomplete reason: None
+  Response ID: resp_07c1691c03d98f88016b077d02af6087d2b38d3e42d159a72d
+  Tokens input/cached/output/reasoning/total: 1047/0/114/0/1161
+  Response latency: 2.941 seconds
+  API latency: 2.798285700031556 seconds
+  Citation validity: valid
+  Cited IDs: dsid_e54ef48bae78474684a957cf613d47d5
+  Errors: None
+  Retrieved hits:
+    1. dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#2 | similarity=0.705124 | token_span=340:540 | char_span=1249:2033
+    2. dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#0 | similarity=0.618055 | token_span=0:200 | char_span=0:783
+    3. dsid_77c10c0717a74b3e8a3d9c110a72ed81 | dsid_77c10c0717a74b3e8a3d9c110a72ed81#2 | similarity=0.575977 | token_span=340:540 | char_span=1348:2074
+    4. dsid_c26acbe60603443eb3b457abd5d45a98 | dsid_c26acbe60603443eb3b457abd5d45a98#2 | similarity=0.529629 | token_span=340:487 | char_span=1126:1627
+    5. dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#7 | similarity=0.526107 | token_span=1190:1390 | char_span=4711:5476
+  Generated answer:
+perf-canary is a lightweight, always-on synthetic workload that calls internal inference endpoints for a curated set of models. It is intended to monitor performance while staying within the GPU-overhead budget and avoiding customer data. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+It collects p50/p95/p99 latency, tokens per second, prefill/decode performance, queueing time, and batch statistics. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+================================================================================
+Q2: If the perf-canary service needs to be immediately disabled in production, what steps should the on-call engineer take, and which dashboards should they monitor?
+================================================================================
+Expected parent document IDs: dsid_e54ef48bae78474684a957cf613d47d5
+Reference facts (held outside retrieval prompts): production disable options; dashboards and post-disable monitoring
+
+V4 document index
+  Document recall@5: 1.000
+  Distinct parent documents in top 5: 5
+  API status: completed
+  Incomplete reason: N/A
+  Response ID: resp_019e24eb961cf27a016b0730edece887d28ff44ef0a409788f
+  Tokens input/cached/output/reasoning/total: 8906/8903/372/0/9278
+  Response latency: 3.926 seconds
+  API latency: 3.893 seconds
+  Citation validity: valid
+  Cited IDs: dsid_e54ef48bae78474684a957cf613d47d5
+  Errors: None
+  Retrieved hits:
+    1. dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#0 | similarity=0.720561
+    2. dsid_cb51d298d4ea4b5c83ea6b5d44059ec9 | dsid_cb51d298d4ea4b5c83ea6b5d44059ec9#0 | similarity=0.537605
+    3. dsid_2800b1aaabfd42489f8a5408dcb2f0bd | dsid_2800b1aaabfd42489f8a5408dcb2f0bd#0 | similarity=0.502904
+    4. dsid_3e7cf5be42d84f2880858c726b65998f | dsid_3e7cf5be42d84f2880858c726b65998f#0 | similarity=0.490731
+    5. dsid_fe07ec3d8dde49efae487e6fadc66a77 | dsid_fe07ec3d8dde49efae487e6fadc66a77#0 | similarity=0.469161
+  Generated answer:
+1. **Disable through the control plane first:** set perf-canary to disabled for the affected region. Confirm it acknowledges the refresh (for example, `disabled=true` or `targets=0`), then verify inference-endpoint QPS falls to about zero and only heartbeat/health metrics continue. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+2. **If full disable is unavailable but config is reachable:** empty the region’s model allowlist or set its QPS cap to zero, and verify the request loop stops. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+3. **If the config plane is unavailable or the service is misbehaving:** as a last resort, scale the Deployment to zero with `kubectl scale deployment/perf-canary --replicas=0`. Confirm endpoint QPS counters drop, and note in the incident thread why this last resort was needed. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+4. **After disabling:** if privacy or safety concerns prompted the action, open at least a Sev2 incident and notify Security & Compliance. If overhead prompted it, capture GPU utilization and canary QPS before and after. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+Monitor the **Grafana “Perf Canary – Per Model”** dashboard for p95 and tokens/sec breakdowns, and the **capacity/overhead dashboard** for GPU utilization and canary QPS counters. Also verify the affected region’s latency histograms, tokens/sec, and other enabled metrics stop changing as expected. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+V5 chunk index
+  Document recall@5: 1.000
+  Distinct parent documents in top 5: 1
+  API status: completed
+  Incomplete reason: None
+  Response ID: resp_0543c11de37dff09016b077d0454e487d29ed467ffaf0097dd
+  Tokens input/cached/output/reasoning/total: 1110/0/186/0/1296
+  Response latency: 1.909 seconds
+  API latency: 1.8748020000057295 seconds
+  Citation validity: valid
+  Cited IDs: dsid_e54ef48bae78474684a957cf613d47d5
+  Errors: None
+  Retrieved hits:
+    1. dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#2 | similarity=0.719563 | token_span=340:540 | char_span=1249:2033
+    2. dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#11 | similarity=0.675112 | token_span=1870:2070 | char_span=7497:8325
+    3. dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#0 | similarity=0.650692 | token_span=0:200 | char_span=0:783
+    4. dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#16 | similarity=0.649812 | token_span=2720:2920 | char_span=10881:11651
+    5. dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#9 | similarity=0.635309 | token_span=1530:1730 | char_span=6048:6972
+  Generated answer:
+Use the preferred control-plane kill switch:
+
+1. Set the region’s perf-canary enablement to **disabled**. [dsid_e54ef48bae78474684a957cf613d47d5]
+2. Confirm perf-canary acknowledges the refresh—for example, logs or a metric show `targets=0` or `disabled=true`. [dsid_e54ef48bae78474684a957cf613d47d5]
+3. Verify workload generation has stopped. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+Monitor the perf-canary dashboards for workload and metrics behavior, and verify metrics return to their expected shape. The supplied document excerpt does not identify the dashboard names, so I don’t know which specific dashboards to monitor. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+================================================================================
+Q3: We are onboarding an enterprise customer who requires cross-account GPU bursting and third-party vendor integration. What technical, security, billing, and operational requirements must be addressed before production deployment?
+================================================================================
+Expected parent document IDs: dsid_229dd48e9b1d466a81ebaffe3ec84469, dsid_aeb0022d62bc43beb6549ba92e5655eb
+Reference facts (held outside retrieval prompts): technical; security; billing; operational requirements
+
+V4 document index
+  Document recall@5: 1.000
+  Distinct parent documents in top 5: 5
+  API status: completed
+  Incomplete reason: N/A
+  Response ID: resp_0ef4aa7c6c8a4f0e016b0730f1dc0c87d29b601d534375b24e
+  Tokens input/cached/output/reasoning/total: 10703/10700/1397/0/12100
+  Response latency: 10.179 seconds
+  API latency: 10.157 seconds
+  Citation validity: valid
+  Cited IDs: dsid_229dd48e9b1d466a81ebaffe3ec84469, dsid_8af01878fb504132b36f129953e25dd9, dsid_aeb0022d62bc43beb6549ba92e5655eb
+  Errors: None
+  Retrieved hits:
+    1. dsid_229dd48e9b1d466a81ebaffe3ec84469 | dsid_229dd48e9b1d466a81ebaffe3ec84469#0 | similarity=0.589769
+    2. dsid_aeb0022d62bc43beb6549ba92e5655eb | dsid_aeb0022d62bc43beb6549ba92e5655eb#0 | similarity=0.564142
+    3. dsid_59179a57baf141d2a6aeff99369764be | dsid_59179a57baf141d2a6aeff99369764be#0 | similarity=0.546893
+    4. dsid_8af01878fb504132b36f129953e25dd9 | dsid_8af01878fb504132b36f129953e25dd9#0 | similarity=0.487255
+    5. dsid_9a072ce6e9294cf78751b25353b86b4f | dsid_9a072ce6e9294cf78751b25353b86b4f#0 | similarity=0.485154
+  Generated answer:
+Before production, address these requirements across both the burst path and the vendor integration:
+
+### Technical readiness
+- **Enroll the borrower account through the cross-account IaC module and CI gate.** Preflight must show a clean Terraform plan, a lender-test-harness AssumeRole check, a successful borrower-to-lender egress probe under 200 ms, a configured cost cap and billing contact, and 100 synthetic requests validating end-to-end prefix caching and KV fill. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- **Validate the vendor integration for its chosen pattern.** For VPC peering/firewall, verify routes, egress, three pings, TCP ports, and the data path; validate any applicable SSO, SCIM, KMS, and event-ingest flows with their prescribed test cases. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- **If the vendor is an external model endpoint, register and test its adapter contract:** health, capabilities, inference correctness, telemetry delivery, performance at target token lengths, fidelity, and billing. Do not exceed 5% production traffic unless p90 latency is within 2× advertised capacity and fidelity delta is within configured tolerance. [dsid_8af01878fb504132b36f129953e25dd9]
+
+### Security and compliance
+- Confirm the executed contract permits the vendor’s access scope and data handling, and that data classification is approved. Complete required legal/procurement signoff and obtain applicable vendor attestation, signed DPA, recent penetration-test report or self-attestation, network diagram, access list with scope and TTL, and KMS evidence. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- Use a minimally scoped borrower IAM role trusted only by the lender control-plane principal; verify its trust policy and permissions. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- Define data flows, residency, and PII handling. For Private adapter deployments, do not route PII to an external-hosted adapter without explicit contract; prefer mTLS for Dedicated/Private, and rotate hosted OAuth2 tokens every 24 hours by default. Provide pullable or streamed audit logs. [dsid_8af01878fb504132b36f129953e25dd9]
+- For vendor onboarding, grant temporary credentials with TTL and complete the post-cutover access review and revocation. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+
+### Billing and cost controls
+- Set each borrower’s daily burst spend cap and emergency hard-stop configuration; CI must fail if the cost-cap variable is absent. The router enforces a hard stop at the cap plus a 10% buffer. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- Establish cost attribution and reconciliation: collect per-request cost signals, test that adapter cost profiles feed billing correctly, and define who bears vendor-traffic costs contractually. For disputed burst charges, use cost-exporter and allocator-audit logs; apply any required adjustment within three business days. [dsid_229dd48e9b1d466a81ebaffe3ec84469] [dsid_8af01878fb504132b36f129953e25dd9] [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- Monitor cost deltas against forecast/baseline; the vendor cutover guidance flags projected overages above 15% of baseline for finance escalation, while the burst canary acceptance criterion is within ±15% of forecast. [dsid_aeb0022d62bc43beb6549ba92e5655eb] [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+
+### SLOs, telemetry, and operations
+- Define and instrument the burst SLOs: 99.8% request success over a rolling 30 days; burst P95 latency no more than 1.5× local-pool P95; and lender fairness limits reserving at least 20% for local commits and capping burst saturation at 80%. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- Agree on customer-facing vendor acceptance targets and monitoring. The onboarding playbook specifies telemetry completeness of 95% at canary and post-cutover API error rate below 1% p95 for the first 72 hours; canary monitoring includes latency, errors, and cost anomalies. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- Attach dashboards and alerts for latency, errors, token/cost signals, cache behavior, and telemetry coverage; for adapters, require per-call accounting, trace propagation, and a metrics event within two seconds of inference completion. [dsid_aeb0022d62bc43beb6549ba92e5655eb] [dsid_8af01878fb504132b36f129953e25dd9]
+- Run staged canaries before promotion: burst enrollment uses a seven-day canary with no SLO violations and cost deltas within ±15% forecast; vendor cutover starts at 2–5% traffic and holds 60–120 minutes, with rollback on sustained error/latency breaches or unauthorized access. [dsid_229dd48e9b1d466a81ebaffe3ec84469] [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- Prepare operational ownership, escalation contacts, and rollback/runbook steps. Burst incidents route to gpu-fleet-oncall for allocator/pool issues and eng-platform for CI/config issues; the burst escalation targets are 15-minute acknowledgment, one-hour mitigation plan, and four-hour customer update. Vendor onboarding also specifies on-call, SRE, Security escalation, and rollback responsibilities. [dsid_229dd48e9b1d466a81ebaffe3ec84469] [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- Commit required test evidence with IaC changes, including plan summary, smoke logs, and canary dashboard link; adapter onboarding additionally requires performance, fidelity, telemetry-verification, and signed security artifacts. [dsid_229dd48e9b1d466a81ebaffe3ec84469] [dsid_8af01878fb504132b36f129953e25dd9]
+
+V5 chunk index
+  Document recall@5: 1.000
+  Distinct parent documents in top 5: 4
+  API status: completed
+  Incomplete reason: None
+  Response ID: resp_045aced977cec749016b077d06361887d2bda9fd73b625146d
+  Tokens input/cached/output/reasoning/total: 1063/0/500/0/1563
+  Response latency: 3.967 seconds
+  API latency: 3.9348396999994293 seconds
+  Citation validity: valid
+  Cited IDs: dsid_229dd48e9b1d466a81ebaffe3ec84469, dsid_aeb0022d62bc43beb6549ba92e5655eb
+  Errors: None
+  Retrieved hits:
+    1. dsid_229dd48e9b1d466a81ebaffe3ec84469 | dsid_229dd48e9b1d466a81ebaffe3ec84469#0 | similarity=0.617985 | token_span=0:200 | char_span=0:946
+    2. dsid_8af01878fb504132b36f129953e25dd9 | dsid_8af01878fb504132b36f129953e25dd9#15 | similarity=0.590073 | token_span=2550:2750 | char_span=8757:9372
+    3. dsid_aeb0022d62bc43beb6549ba92e5655eb | dsid_aeb0022d62bc43beb6549ba92e5655eb#0 | similarity=0.589014 | token_span=0:200 | char_span=0:999
+    4. dsid_229dd48e9b1d466a81ebaffe3ec84469 | dsid_229dd48e9b1d466a81ebaffe3ec84469#13 | similarity=0.581830 | token_span=2210:2357 | char_span=9058:9661
+    5. dsid_e3f4e99bbafe437a93ebfba0c789d9fe | dsid_e3f4e99bbafe437a93ebfba0c789d9fe#15 | similarity=0.580519 | token_span=2550:2750 | char_span=10466:11258
+  Generated answer:
+Before production, address the following:
+
+- **Confirm scope and approvals.** Establish the customer deployment type and integration scope; the vendor playbook applies to Dedicated and Private deployments. Verify that a contract authorizes the vendor’s access scope and data classification, and complete required security questionnaires and legal NDAs before engagement. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- **Coordinate technical integration.** Plan and validate the necessary SSO, SCIM, KMS, and network connectivity (such as VPC peering and firewall rules), along with telemetry and cost contracts. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- **Enroll and validate GPU bursting.** Use the burst program’s enrollment process and IaC/CI checks; the document directs borrower owners to complete the Preflight checklist and open an enrollment PR against `repo://infra/modules/redwood-gpu-burst-enroll`. Review the burst SLO contract, quotas, and billing guardrails, and ensure the burst behavior and allocation changes are tested, canaried, and have rollback requirements. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- **Prepare operational ownership and escalation.** Define how teams will handle burst denials, egress exhaustion, and billing disputes, and establish the relevant escalation flow. The burst contract also formalizes an escalation timeline. [dsid_229dd48e9b1d466a81ebaffe3ec84469] [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- **Set billing and review controls.** Address cost caps and billing signals, and review SLO thresholds and cost caps quarterly. For unclear burst-billing items, the document gives `finance-billing@redwood.internal` as the contact. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+
+The supplied documents do not specify the exact burst SLO thresholds, quota values, security control settings, or customer-specific acceptance criteria, so those must be confirmed from the full applicable contracts and onboarding materials. [dsid_229dd48e9b1d466a81ebaffe3ec84469] [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+
+================================================================================
+D1: According to the perf-canary production runbook, what GPU capacity overhead target applies, and what should engineers do if overhead is uncertain?
+================================================================================
+Expected parent document IDs: dsid_e54ef48bae78474684a957cf613d47d5
+Reference facts (held outside retrieval prompts): target below 0.5% of GPU capacity; do not expand coverage while overhead is uncertain
+Late fact position: character 1398, approximately source token 381 (>256)
+
+V4 document index
+  Document recall@5: 1.000
+  Distinct parent documents in top 5: 5
+  API status: completed
+  Incomplete reason: None
+  Response ID: resp_0f4f97f00730e483016b077d0a3d8087d29dc137a29183cac5
+  Tokens input/cached/output/reasoning/total: 7270/0/68/0/7338
+  Response latency: 1.311 seconds
+  API latency: 1.2756187000195496 seconds
+  Citation validity: valid
+  Cited IDs: dsid_e54ef48bae78474684a957cf613d47d5
+  Errors: None
+  Retrieved hits:
+    1. dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#0 | similarity=0.534149
+    2. dsid_cb51d298d4ea4b5c83ea6b5d44059ec9 | dsid_cb51d298d4ea4b5c83ea6b5d44059ec9#0 | similarity=0.507205
+    3. dsid_09bd6e397e134c0cbef9fdef8b0e3412 | dsid_09bd6e397e134c0cbef9fdef8b0e3412#0 | similarity=0.495904
+    4. dsid_751e57d077c04baba172fa019c652a0f | dsid_751e57d077c04baba172fa019c652a0f#0 | similarity=0.480869
+    5. dsid_abd2b21a02fb4e798c113bfcb7dea307 | dsid_abd2b21a02fb4e798c113bfcb7dea307#0 | similarity=0.477210
+  Generated answer:
+The target is to keep perf-canary below the region budget—specifically, **under 0.5% of GPU capacity for covered models**. If overhead is uncertain, engineers should **not expand coverage**. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+V5 chunk index
+  Document recall@5: 1.000
+  Distinct parent documents in top 5: 4
+  API status: completed
+  Incomplete reason: None
+  Response ID: resp_0478f09bc2679ccf016b077d0b900c87d29eee583d193fef05
+  Tokens input/cached/output/reasoning/total: 1080/0/67/0/1147
+  Response latency: 1.547 seconds
+  API latency: 1.5154778999858536 seconds
+  Citation validity: valid
+  Cited IDs: dsid_e54ef48bae78474684a957cf613d47d5
+  Errors: None
+  Retrieved hits:
+    1. dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#2 | similarity=0.655842 | token_span=340:540 | char_span=1249:2033
+    2. dsid_580c5bd534e24ac2a92bc6f987a8406a | dsid_580c5bd534e24ac2a92bc6f987a8406a#6 | similarity=0.555042 | token_span=1020:1220 | char_span=4147:4987
+    3. dsid_12bc45ef239d4009b6a1acff8ac3ec38 | dsid_12bc45ef239d4009b6a1acff8ac3ec38#15 | similarity=0.537782 | token_span=2550:2750 | char_span=8537:9232
+    4. dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#1 | similarity=0.534734 | token_span=170:370 | char_span=672:1349
+    5. dsid_a8378f3dd1094b0cbf9b703eba51e378 | dsid_a8378f3dd1094b0cbf9b703eba51e378#1 | similarity=0.533523 | token_span=170:370 | char_span=786:1711
+  Generated answer:
+Perf-canary should stay below the regional GPU-capacity budget, with a target of **less than 0.5%** for covered models. If overhead is uncertain, engineers should **not expand coverage**. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+================================================================================
+D2: During a perf-canary new-region rollout or major upgrade, what is the sequence for enabling warning and paging alerts, including the waiting period and approvals?
+================================================================================
+Expected parent document IDs: dsid_e54ef48bae78474684a957cf613d47d5
+Reference facts (held outside retrieval prompts): deploy with alerts disabled; validate metrics and overhead; enable warning alerts; run 3-7 days and tune thresholds; enable paging after SRE/runtime sign-off
+Late fact position: character 3647, approximately source token 937 (>256)
+
+V4 document index
+  Document recall@5: 1.000
+  Distinct parent documents in top 5: 5
+  API status: completed
+  Incomplete reason: None
+  Response ID: resp_0be154074492f257016b077d0d1d9c87d2a5d1c2353a39d5b1
+  Tokens input/cached/output/reasoning/total: 8447/0/142/0/8589
+  Response latency: 1.894 seconds
+  API latency: 1.873324499989394 seconds
+  Citation validity: valid
+  Cited IDs: dsid_e54ef48bae78474684a957cf613d47d5
+  Errors: None
+  Retrieved hits:
+    1. dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#0 | similarity=0.533679
+    2. dsid_cb51d298d4ea4b5c83ea6b5d44059ec9 | dsid_cb51d298d4ea4b5c83ea6b5d44059ec9#0 | similarity=0.481254
+    3. dsid_9176c95ed91945db99211f421abd7f5f | dsid_9176c95ed91945db99211f421abd7f5f#0 | similarity=0.417521
+    4. dsid_fe07ec3d8dde49efae487e6fadc66a77 | dsid_fe07ec3d8dde49efae487e6fadc66a77#0 | similarity=0.407986
+    5. dsid_85d11cb09ddb42469479b2dae5c30ff6 | dsid_85d11cb09ddb42469479b2dae5c30ff6#0 | similarity=0.399868
+  Generated answer:
+For a new region or major upgrade, deploy first with alerts disabled (metrics only), validate metrics and overhead, then enable warning alerts and run for **3–7 days**, tuning thresholds as needed. Enable paging only after **SRE/runtime sign-off for top models**; don’t enable paging on the same day you add a new region. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+Before rollout, confirm the region’s canary config is reviewed, telemetry is healthy, dashboards are ready, and warning alerts are enabled before paging. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+V5 chunk index
+  Document recall@5: 1.000
+  Distinct parent documents in top 5: 1
+  API status: completed
+  Incomplete reason: None
+  Response ID: resp_09eccfd07a1aac58016b077d0ef56887d292c7f90b3a5f3fb4
+  Tokens input/cached/output/reasoning/total: 1108/0/121/0/1229
+  Response latency: 1.561 seconds
+  API latency: 1.5314899000222795 seconds
+  Citation validity: valid
+  Cited IDs: dsid_e54ef48bae78474684a957cf613d47d5
+  Errors: None
+  Retrieved hits:
+    1. dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#3 | similarity=0.670198 | token_span=510:710 | char_span=1912:2737
+    2. dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#18 | similarity=0.620821 | token_span=3060:3239 | char_span=12231:12894
+    3. dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#16 | similarity=0.612953 | token_span=2720:2920 | char_span=10881:11651
+    4. dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#7 | similarity=0.604306 | token_span=1190:1390 | char_span=4711:5476
+    5. dsid_e54ef48bae78474684a957cf613d47d5 | dsid_e54ef48bae78474684a957cf613d47d5#9 | similarity=0.588031 | token_span=1530:1730 | char_span=6048:6972
+  Generated answer:
+Enable **warning alerts first**; keep paging disabled or muted during rollout. Validate that the deployment is Ready, then within 30 minutes confirm stable pods, expected metrics and labels, and overhead within budget. After enabling warnings, monitor for 24 hours for flapping, ingestion lag, and baseline-lookup issues. **Enable paging only after calibration and sign-off**; the documents do not specify a separate waiting period beyond that 24-hour monitoring, or who must provide sign-off. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+================================================================================
+D3: When a borrower disputes a cross-account GPU burst invoice, which logs should operators use and what is the deadline for a credit or invoice adjustment?
+================================================================================
+Expected parent document IDs: dsid_229dd48e9b1d466a81ebaffe3ec84469
+Reference facts (held outside retrieval prompts): cost-exporter per-request attribution logs; allocator-audit allocation replay; adjust within 3 business days and notify finance and borrower owner
+Late fact position: character 5729, approximately source token 1338 (>256)
+
+V4 document index
+  Document recall@5: 1.000
+  Distinct parent documents in top 5: 5
+  API status: completed
+  Incomplete reason: None
+  Response ID: resp_0682f0a4e3285f6d016b077d107ea087d2a9c69d928958055a
+  Tokens input/cached/output/reasoning/total: 8466/0/108/0/8574
+  Response latency: 1.387 seconds
+  API latency: 1.3595267999917269 seconds
+  Citation validity: valid
+  Cited IDs: dsid_229dd48e9b1d466a81ebaffe3ec84469
+  Errors: None
+  Retrieved hits:
+    1. dsid_229dd48e9b1d466a81ebaffe3ec84469 | dsid_229dd48e9b1d466a81ebaffe3ec84469#0 | similarity=0.521433
+    2. dsid_e6e15740b81b46e2914866dbb1ba54e4 | dsid_e6e15740b81b46e2914866dbb1ba54e4#0 | similarity=0.443667
+    3. dsid_2e21c59d90c04b3ba90f45e31ddce23f | dsid_2e21c59d90c04b3ba90f45e31ddce23f#0 | similarity=0.440877
+    4. dsid_d93aed75845e4a0b8126a80d8a7a5a41 | dsid_d93aed75845e4a0b8126a80d8a7a5a41#0 | similarity=0.436813
+    5. dsid_d8f5bd16d3ea4c4aad47bfd12d0cbfc3 | dsid_d8f5bd16d3ea4c4aad47bfd12d0cbfc3#0 | similarity=0.425985
+  Generated answer:
+Operators should pull the per-request cost attribution logs from the cost-exporter. If the issue is metered misattribution, they should replay allocations from the allocator-audit logs. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+
+The credit or invoice adjustment must be made within 3 business days, and finance and the borrower owner should be notified. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+
+V5 chunk index
+  Document recall@5: 1.000
+  Distinct parent documents in top 5: 2
+  API status: completed
+  Incomplete reason: None
+  Response ID: resp_0a0de7dca7a8b54f016b077d11e18887d29215274f40a645e5
+  Tokens input/cached/output/reasoning/total: 1124/0/98/0/1222
+  Response latency: 1.167 seconds
+  API latency: 1.1408674000413157 seconds
+  Citation validity: valid
+  Cited IDs: dsid_229dd48e9b1d466a81ebaffe3ec84469
+  Errors: None
+  Retrieved hits:
+    1. dsid_229dd48e9b1d466a81ebaffe3ec84469 | dsid_229dd48e9b1d466a81ebaffe3ec84469#8 | similarity=0.658318 | token_span=1360:1560 | char_span=5851:6630
+    2. dsid_229dd48e9b1d466a81ebaffe3ec84469 | dsid_229dd48e9b1d466a81ebaffe3ec84469#3 | similarity=0.574699 | token_span=510:710 | char_span=2134:3027
+    3. dsid_229dd48e9b1d466a81ebaffe3ec84469 | dsid_229dd48e9b1d466a81ebaffe3ec84469#7 | similarity=0.572678 | token_span=1190:1390 | char_span=5067:5960
+    4. dsid_229dd48e9b1d466a81ebaffe3ec84469 | dsid_229dd48e9b1d466a81ebaffe3ec84469#13 | similarity=0.570110 | token_span=2210:2357 | char_span=9058:9661
+    5. dsid_e6e15740b81b46e2914866dbb1ba54e4 | dsid_e6e15740b81b46e2914866dbb1ba54e4#9 | similarity=0.568783 | token_span=1530:1730 | char_span=6804:7703
+  Generated answer:
+Operators should use per-request cost attribution logs from `cost-exporter` and, if the cause is metered misattribution, replay allocations from the `allocator-audit` logs. [dsid_229dd48e9b1d466a81ebaffe3ec84469] Apply the credit or invoice adjustment within **3 business days**. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+
+================================================================================
+D4: Which vendor security artifacts must be delivered for enterprise onboarding, and how recent must the penetration test be?
+================================================================================
+Expected parent document IDs: dsid_aeb0022d62bc43beb6549ba92e5655eb
+Reference facts (held outside retrieval prompts): SOC2 Type II or equivalent attestation; executed DPA; penetration-test report or summary from last 12 months, or self-attestation
+Late fact position: character 2497, approximately source token 533 (>256)
+
+V4 document index
+  Document recall@5: 1.000
+  Distinct parent documents in top 5: 5
+  API status: completed
+  Incomplete reason: None
+  Response ID: resp_07ecf162de2baf78016b077d130c0087d287eb601038fd7880
+  Tokens input/cached/output/reasoning/total: 9786/0/169/0/9955
+  Response latency: 1.865 seconds
+  API latency: 1.8440594000276178 seconds
+  Citation validity: valid
+  Cited IDs: dsid_aeb0022d62bc43beb6549ba92e5655eb
+  Errors: None
+  Retrieved hits:
+    1. dsid_aeb0022d62bc43beb6549ba92e5655eb | dsid_aeb0022d62bc43beb6549ba92e5655eb#0 | similarity=0.633959
+    2. dsid_05855e8a896247bc9e18ad4750314f61 | dsid_05855e8a896247bc9e18ad4750314f61#0 | similarity=0.494612
+    3. dsid_310423d75c6544cd8b97ae9cb831125c | dsid_310423d75c6544cd8b97ae9cb831125c#0 | similarity=0.486200
+    4. dsid_e3f4e99bbafe437a93ebfba0c789d9fe | dsid_e3f4e99bbafe437a93ebfba0c789d9fe#0 | similarity=0.485836
+    5. dsid_a2c76135832743c9b592893c8b1ddf9d | dsid_a2c76135832743c9b592893c8b1ddf9d#0 | similarity=0.454450
+  Generated answer:
+Required vendor security artifacts include:
+
+- A SOC 2 Type II report or equivalent attestation, if applicable.[dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- An executed data processing agreement (DPA) with required clauses.[dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- A penetration test report or summary—or vendor self-attestation—from the last 12 months.[dsid_aeb0022d62bc43beb6549ba92e5655eb]
+
+The security gate also requires a network diagram, an access list showing credentials and scope, and KMS integration documentation with a sample encrypt/decrypt workflow.[dsid_aeb0022d62bc43beb6549ba92e5655eb]
+
+V5 chunk index
+  Document recall@5: 1.000
+  Distinct parent documents in top 5: 1
+  API status: completed
+  Incomplete reason: None
+  Response ID: resp_00405d6f72c93e52016b077d14ef8c87d2b88cf4a7211942af
+  Tokens input/cached/output/reasoning/total: 1105/0/70/0/1175
+  Response latency: 1.412 seconds
+  API latency: 1.3808203000226058 seconds
+  Citation validity: valid
+  Cited IDs: dsid_aeb0022d62bc43beb6549ba92e5655eb
+  Errors: None
+  Retrieved hits:
+    1. dsid_aeb0022d62bc43beb6549ba92e5655eb | dsid_aeb0022d62bc43beb6549ba92e5655eb#1 | similarity=0.682594 | token_span=170:370 | char_span=884:1773
+    2. dsid_aeb0022d62bc43beb6549ba92e5655eb | dsid_aeb0022d62bc43beb6549ba92e5655eb#0 | similarity=0.618122 | token_span=0:200 | char_span=0:999
+    3. dsid_aeb0022d62bc43beb6549ba92e5655eb | dsid_aeb0022d62bc43beb6549ba92e5655eb#5 | similarity=0.596184 | token_span=850:1050 | char_span=3622:4451
+    4. dsid_aeb0022d62bc43beb6549ba92e5655eb | dsid_aeb0022d62bc43beb6549ba92e5655eb#13 | similarity=0.592531 | token_span=2210:2333 | char_span=8951:9416
+    5. dsid_aeb0022d62bc43beb6549ba92e5655eb | dsid_aeb0022d62bc43beb6549ba92e5655eb#4 | similarity=0.590628 | token_span=680:880 | char_span=2983:3764
+  Generated answer:
+The playbook says to deliver security artifacts including a SOC 2 report, a DPA, and IP ranges. It does not specify how recent the penetration test must be, or list a penetration test among the required artifacts. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+
+================================================================================
+D5: What conditions trigger immediate rollback of a third-party vendor cutover, and which teams take the first actions?
+================================================================================
+Expected parent document IDs: dsid_aeb0022d62bc43beb6549ba92e5655eb
+Reference facts (held outside retrieval prompts): sustained error above 2% for 10 minutes; p95 latency above 2x baseline for 10 minutes; data leakage or unauthorized access; CSM, Onboarding Eng, SRE, and Security actions
+Late fact position: character 5330, approximately source token 1278 (>256)
+
+V4 document index
+  Document recall@5: 1.000
+  Distinct parent documents in top 5: 5
+  API status: completed
+  Incomplete reason: None
+  Response ID: resp_08e097e3d921b665016b077d16549087d2be09eeba6d0d572b
+  Tokens input/cached/output/reasoning/total: 9039/0/148/0/9187
+  Response latency: 1.534 seconds
+  API latency: 1.5167639999999665 seconds
+  Citation validity: valid
+  Cited IDs: dsid_aeb0022d62bc43beb6549ba92e5655eb
+  Errors: None
+  Retrieved hits:
+    1. dsid_fe07ec3d8dde49efae487e6fadc66a77 | dsid_fe07ec3d8dde49efae487e6fadc66a77#0 | similarity=0.428602
+    2. dsid_0b129c86cc6240b088a137d6634eef25 | dsid_0b129c86cc6240b088a137d6634eef25#0 | similarity=0.410174
+    3. dsid_229dd48e9b1d466a81ebaffe3ec84469 | dsid_229dd48e9b1d466a81ebaffe3ec84469#0 | similarity=0.371235
+    4. dsid_aeb0022d62bc43beb6549ba92e5655eb | dsid_aeb0022d62bc43beb6549ba92e5655eb#0 | similarity=0.369270
+    5. dsid_f2e7006a87f94da2830ab52e373e3f85 | dsid_f2e7006a87f94da2830ab52e373e3f85#0 | similarity=0.366097
+  Generated answer:
+Immediate rollback is triggered by any of these conditions: sustained error rate above 2% p95 for 10 consecutive minutes, latency p95 above 2× baseline for 10 consecutive minutes, or evidence of data leakage or unauthorized access. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+
+The CSM alerts stakeholders and opens an incident in the tracker. Onboarding Engineering then switches routing back to the previous integration—or blocks the vendor’s egress IPs—and SRE verifies the rollback and runs smoke tests. Security initiates a focused log and access audit. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+
+V5 chunk index
+  Document recall@5: 1.000
+  Distinct parent documents in top 5: 5
+  API status: completed
+  Incomplete reason: None
+  Response ID: resp_09084a50a32b73b1016b077d17dac487d2aec9ee54ca06a5a8
+  Tokens input/cached/output/reasoning/total: 1159/0/138/0/1297
+  Response latency: 1.558 seconds
+  API latency: 1.5298738999990746 seconds
+  Citation validity: valid
+  Cited IDs: dsid_aeb0022d62bc43beb6549ba92e5655eb
+  Errors: None
+  Retrieved hits:
+    1. dsid_aeb0022d62bc43beb6549ba92e5655eb | dsid_aeb0022d62bc43beb6549ba92e5655eb#7 | similarity=0.515079 | token_span=1190:1390 | char_span=4969:5827
+    2. dsid_fe07ec3d8dde49efae487e6fadc66a77 | dsid_fe07ec3d8dde49efae487e6fadc66a77#0 | similarity=0.484051 | token_span=0:200 | char_span=0:907
+    3. dsid_acee689605e347beb279ea050e9be1db | dsid_acee689605e347beb279ea050e9be1db#10 | similarity=0.460144 | token_span=1700:1900 | char_span=5732:6427
+    4. dsid_fef4af870c504a648ecce14b43b4bc58 | dsid_fef4af870c504a648ecce14b43b4bc58#7 | similarity=0.456361 | token_span=1190:1390 | char_span=4320:5032
+    5. dsid_405c9c32d0f34f998276f1a84f720fd4 | dsid_405c9c32d0f34f998276f1a84f720fd4#2 | similarity=0.453827 | token_span=340:540 | char_span=1607:2463
+  Generated answer:
+Immediate rollback is triggered by any of these conditions: sustained error rate above 2% for 10 consecutive minutes, p95 latency above twice baseline for 10 consecutive minutes, or evidence of data leakage or unauthorized access. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+
+First, the CSM alerts stakeholders and opens an incident in the tracker. Then Onboarding Engineering switches routing back to the previous integration (or blocks the vendor’s egress IPs), and SRE verifies the rollback and runs smoke tests. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+
+================================================================================
+Aggregate comparison
+================================================================================
+V4 mean document recall@5: 1.000 across 8 questions
+V4 total input/cached/output/reasoning tokens: 73716/30699/2520/0
+V4 mean response latency: 3.132 seconds
+V4 questions with errors: 0
+V5 mean document recall@5: 1.000 across 8 questions
+V5 total input/cached/output/reasoning tokens: 8796/0/1294/0
+V5 mean response latency: 2.007 seconds
+V5 questions with errors: 0
+Recall counts expected parent IDs represented among the five returned hits. V5's five hits are chunks and may share a parent, reducing distinct-document coverage.
+Answer correctness and completeness require the per-question reference-fact review; API completion and citation syntax alone do not establish factual accuracy.
+
+Diagnostic evidence check
+The targeted fact occurs beyond source token 256 in each diagnostic document.
+V5 top-five chunks contain that fact's starting position for D1 (rank 1),
+D3 (rank 3), and D5 (rank 1). They do not contain it for D2 or D4: 3/5.
+This passage-level check explains why document recall@5 alone misses failures.
+
+Manual correctness and completeness review of the recorded answers
+Q1: V4 PASS; V5 PASS. Both state the synthetic workload purpose and metrics.
+Q2: V4 PASS; V5 FAIL. V5 gives the preferred disable path but says the
+    dashboard names are unknown, although the runbook names both dashboards;
+    it also omits the secondary and last-resort disable paths.
+Q3: V4 PASS; V5 FAIL. V5 touches all four broad categories but omits concrete
+    SLO/capacity, vendor security, billing, and rollout requirements and
+    incorrectly says exact burst SLO thresholds are unspecified in the
+    supplied material. The full source document does specify them.
+D1: V4 PASS; V5 PASS. Both give the below-0.5% overhead target and the rule
+    against expanding coverage when overhead is uncertain.
+D2: V4 PASS; V5 FAIL. V5 substitutes a 24-hour warning-monitoring step and
+    says the waiting period and sign-off owner are unspecified. The runbook's
+    standard sequence calls for 3-7 days of tuning before paging and
+    SRE/runtime sign-off for top models.
+D3: V4 PASS; V5 PASS for the asked logs and deadline. Both identify
+    cost-exporter, allocator-audit, and a 3-business-day adjustment deadline.
+    V5 omits the adjacent instruction to notify finance and the borrower
+    owner; this was recorded as a reference fact but not asked explicitly.
+D4: V4 PASS; V5 FAIL. V5 incorrectly says no penetration-test artifact or
+    recency requirement is specified. The source requires a report/summary
+    from the last 12 months or vendor self-attestation, plus SOC2/equivalent
+    attestation and an executed DPA.
+D5: V4 PASS; V5 PARTIAL/FAIL. V5 gives the rollback thresholds and CSM,
+    Onboarding Engineering, and SRE actions, but omits Security's focused
+    log and access audit.
+Strict per-question completeness: V4 8/8; V5 3/8 on this targeted set.
+All API statuses and citation IDs are valid, so those checks alone would
+overstate V5 answer quality. These eight questions are diagnostic, not a
+representative or held-out benchmark; latency is one observed run per call.
+
+Regression tests: python -m pytest -q -> 18 passed, 1 skipped.

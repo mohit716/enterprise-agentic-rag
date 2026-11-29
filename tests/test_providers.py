@@ -102,13 +102,52 @@ def test_openai_incomplete_response_preserves_reason_and_partial_answer():
 
 
 @pytest.mark.parametrize("answer", [
-    "Claim [smoke-doc", "Claim [bad citation]", "Claim []",
+    "Claim [smoke-doc", "Claim [bad citation]",
     "Claim [smoke-doc]]", "Claim [[smoke-doc]]", "Claim [smoke-doc] [other",
 ])
 def test_citation_validator_rejects_unclosed_or_malformed_references(answer):
     hit = SearchHit("smoke-doc", "smoke-doc#0", "test", "Fixture", "Body", 0.0)
     with pytest.raises(ValueError, match="Malformed or unclosed citation"):
         answer_citations(answer, [hit])
+
+
+@pytest.mark.parametrize("answer", [
+    "Go values use []float32, []float64, and make([]int, 0). [smoke-doc]",
+    "Go indexing uses values[0], values[1:3], and table[key]. [smoke-doc]",
+    "Use `[]float32` and `items[0]` in Go. [smoke-doc]",
+    "```go\nvar values []float32\nitems[0] = 1\n```\nSupported [smoke-doc]",
+    "See [the API guide](https://example.test/docs) and ![diagram](diagram.png). [smoke-doc]",
+    "See [the API guide][guide].\n\n[guide]: https://example.test/docs\nSupported [smoke-doc]",
+    "- [x] Done\n- [ ] Pending\nSupported [smoke-doc]",
+])
+def test_citation_validator_ignores_programming_and_markdown_syntax(answer):
+    hit = SearchHit("smoke-doc", "smoke-doc#0", "test", "Fixture", "Body", 0.0)
+    assert answer_citations(answer, [hit]) == ["smoke-doc"]
+
+
+def test_citation_validator_still_rejects_unknown_document_ids():
+    hit = SearchHit("dsid_0123456789abcdef0123456789abcdef", "chunk", "test", "Title", "Body", 0.0)
+    with pytest.raises(ValueError, match="absent from retrieval"):
+        answer_citations("Claim [dsid_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa]", [hit])
+    with pytest.raises(ValueError, match="absent from retrieval"):
+        answer_citations("Claim [dsid_0123456789abcdef0123456789abcde]", [hit])
+    assert answer_citations("Go declaration: []float32", [hit]) == []
+
+
+def test_evidence_complete_prompt_is_opt_in():
+    from enterprise_rag.providers import BASE_ANSWER_INSTRUCTIONS, EVIDENCE_COMPLETE_INSTRUCTIONS
+    client = Mock()
+    client.responses.create.return_value = SimpleNamespace(
+        id="resp-1", status="completed", incomplete_details=None, output_text="Claim [smoke-doc]",
+        usage=SimpleNamespace(input_tokens=1, output_tokens=1, total_tokens=2,
+                              input_tokens_details=None, output_tokens_details=None),
+    )
+    hit = SearchHit("smoke-doc", "chunk", "test", "Title", "Body", 0.0)
+    OpenAIAnswerModel("gpt-6-luna", client=client).answer("Question?", [hit])
+    assert client.responses.create.call_args.kwargs["instructions"] == BASE_ANSWER_INSTRUCTIONS
+    OpenAIAnswerModel("gpt-6-luna", client=client,
+                      instructions=EVIDENCE_COMPLETE_INSTRUCTIONS).answer("Question?", [hit])
+    assert client.responses.create.call_args.kwargs["instructions"] == EVIDENCE_COMPLETE_INSTRUCTIONS
 
 
 def test_answer_provider_selection_requires_key(monkeypatch):

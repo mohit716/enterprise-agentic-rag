@@ -93,6 +93,8 @@ class SentenceTransformerEmbeddings:
         self.model_id, self.revision, self.batch_size = model_id, revision, batch_size
         self._model = SentenceTransformer(model_id, revision=revision)
         self.dimension = self._model.get_embedding_dimension()
+        self.tokenizer = self._model.tokenizer
+        self.max_seq_length = self._model.max_seq_length
         if not self.dimension:
             raise ValueError("Embedding model did not expose its vector dimension")
 
@@ -237,18 +239,35 @@ class OllamaAnswerModel:
         return answer.strip()
 
 
+BASE_ANSWER_INSTRUCTIONS = (
+    "Answer using only the supplied documents. Cite every supported claim "
+    "with [doc_id]. If the documents do not support an answer, say you do not know."
+)
+EVIDENCE_COMPLETE_INSTRUCTIONS = (
+    BASE_ANSWER_INSTRUCTIONS
+    + " Cover every requested part of the question, including each applicable requirement, "
+      "condition, artifact, and action supported by the supplied documents. Before finishing, "
+      "check whether any requested part is missing from your answer. If the supplied documents "
+      "lack evidence for a requested part, identify that part as unsupported instead of guessing."
+)
+
+
 class OpenAIAnswerModel:
     """OpenAI Responses API adapter with bounded output and no stored response."""
 
     def __init__(self, model: str, timeout: int = 60, max_tokens: int = 2048,
-                 max_chars_per_hit: int = 12000, client=None):
+                 max_chars_per_hit: int = 12000, client=None,
+                 instructions: str = BASE_ANSWER_INSTRUCTIONS):
         if not model or timeout < 1 or max_tokens < 1 or max_chars_per_hit < 1:
             raise ValueError("Model, timeout, output limit, and context limit are required")
+        if not instructions.strip():
+            raise ValueError("Answer instructions are required")
         if client is None:
             from openai import OpenAI
             client = OpenAI(timeout=timeout, max_retries=0)
         self.model, self.timeout, self.max_tokens = model, timeout, max_tokens
         self.max_chars_per_hit = max_chars_per_hit
+        self.instructions = instructions
         self._client = client
         self.last_generation: GenerationMetadata | None = None
 
@@ -261,8 +280,7 @@ class OpenAIAnswerModel:
         started = perf_counter()
         response = self._client.responses.create(
             model=self.model,
-            instructions=("Answer using only the supplied documents. Cite every supported claim "
-                          "with [doc_id]. If the documents do not support an answer, say you do not know."),
+            instructions=self.instructions,
             input=f"Documents:\n{context}\n\nQuestion: {question}",
             reasoning={"effort": "none"},
             max_output_tokens=self.max_tokens,
@@ -293,16 +311,46 @@ class OpenAIAnswerModel:
         return answer.strip()
 
 
+def _citation_surface(answer: str) -> str:
+    """Hide Markdown/code constructs whose brackets have another meaning."""
+    def blank(match):
+        return re.sub(r"[^\n]", " ", match.group())
+
+    surface = answer
+    for pattern, flags in (
+        (r"```[\s\S]*?```", 0),
+        (r"`[^`\n]*`", 0),
+        (r"(?m)^\s{0,3}\[[^\]\n]+\]:[^\n]*", 0),
+        (r"!?\[[^\]\n]*\]\([^\)\n]*\)", 0),
+        (r"!?\[[^\]\n]*\]\[[^\]\n]*\]", 0),
+        (r"(?m)^\s*[-*+]\s+\[[ xX]\]", 0),
+        (r"\\[\[\]]", 0),
+    ):
+        surface = re.sub(pattern, blank, surface, flags=flags)
+    return surface
+
+
 def answer_citations(answer: str, hits: Sequence[SearchHit]) -> list[str]:
-    """Return cited original IDs and reject citations outside retrieved documents."""
+    """Return document citations while ignoring ordinary Markdown and code brackets."""
     cited = set()
-    for reference in re.findall(r"\[[^\[\]]*\]|\[|\]", answer):
+    allowed = {hit.doc_id for hit in hits}
+    surface = _citation_surface(answer)
+    for match in re.finditer(r"\[[^\[\]\n]*\]|\[|\]", surface):
+        reference = match.group()
+        if reference in {"[]", "[ ]"}:
+            continue
+        # An adjacent identifier makes brackets an indexing or slicing
+        # expression (values[0], table[key], values[1:3]), not a citation.
+        if (match.start() > 0 and re.fullmatch(r"[A-Za-z0-9_\]\)]", surface[match.start() - 1])
+                and reference.startswith("[") and reference.endswith("]")
+                and reference[1:-1] not in allowed):
+            continue
         if not (reference.startswith("[") and reference.endswith("]")
                 and re.fullmatch(r"[A-Za-z0-9_-]+", reference[1:-1])):
             raise ValueError(f"Malformed or unclosed citation reference: {reference!r}")
         cited.add(reference[1:-1])
     cited = sorted(cited)
-    unknown = set(cited) - {hit.doc_id for hit in hits}
+    unknown = set(cited) - allowed
     if unknown:
         raise ValueError(f"Answer cited documents absent from retrieval: {sorted(unknown)}")
     return cited

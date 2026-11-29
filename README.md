@@ -134,6 +134,127 @@ V1 file before that redaction.
 To use Ollama instead, set `LLM_PROVIDER=ollama` in `.env`, install Ollama, and
 run `ollama pull llama3.2:3b`. There is no automatic fallback between models.
 
+## Token-aware chunk experiment
+
+Run `python scripts/evaluate_chunks_v5.py` to compare the V4 document index
+with a separate V5 index in the local `enterprise_rag_chunk_eval` database.
+The V5 chunker uses the pinned embedding model's tokenizer, defaults to 200
+body tokens with 30 tokens of overlap, prefixes the full document title to
+each embedding input, and checks that the complete input stays within the
+model's 256-token limit. It retains exact source substrings, parent document
+IDs, source types, chunk IDs, and token/character positions. The derived
+manifest is in `data/derived/chunk_evaluation/manifest.json`. Repeated runs
+verify existing chunks and only embed missing IDs.
+
+The fixed eight-question comparison is in [V5 results](rag_test_results_v5.txt).
+In this run, both indexes retrieved all expected parent documents within five
+hits, but V5 often missed the specific passage needed to answer. Its input
+token use fell, while strict answer completeness fell from 8/8 to 3/8 on the
+targeted questions. The chunk index is an experiment on this feature branch;
+the V4 index and results remain the basic RAG baseline.
+
+V6 tested larger chunk retrieval limits; V7 tested neighboring chunks and
+parent documents; V8 added balanced multi-document context assembly. Their
+saved comparisons are [V6](rag_test_results_v6.txt),
+[V7](rag_test_results_v7.txt), and [V8](rag_test_results_v8.txt).
+
+## Hybrid retrieval experiment
+
+Run `python scripts/evaluate_hybrid_v9.py` to reproduce the [V9 report](rag_test_results_v9.txt)
+from its saved checkpoint. V9 uses PostgreSQL full-text search over chunk
+titles and content alongside the existing pgvector search, then combines the
+top 20 candidates from each with equal-weight reciprocal rank fusion. All
+chunk strategies use V8 balanced context assembly with a 6000-token proxy
+budget. The evaluation compares V4, V8, lexical-only, and hybrid on the
+original eight questions and eight frozen, previously unused questions over
+the same 212-document corpus. Source anchors and expected document IDs are
+used only for evaluation after generation. The held-out definition is in
+`scripts/heldout_v9.py`; its checkpoint and manual review are under
+`data/derived/hybrid_evaluation_v9/`.
+
+`PgvectorHybridSearch` in `src/enterprise_rag/hybrid_search.py` accepts
+`vector`, `lexical`, and `hybrid` strategies. For an opt-in chunk-search
+instance, `configured_chunk_search()` reads `RAG_CHUNK_RETRIEVAL_STRATEGY`,
+`RAG_CHUNK_CANDIDATE_LIMIT`, and `RAG_RRF_K`. The application default remains
+the existing whole-document vector search. PostgreSQL full-text ranking is
+not Azure BM25 or semantic ranking.
+
+## Answer-generation reliability experiment
+
+Run `python scripts/evaluate_generation_v10.py` to recreate the
+[V10 report](rag_test_results_v10.txt) from its local checkpoint. The script
+uses the saved V9 contexts for V8 vector and V9 hybrid retrieval, so each
+original/revised prompt pair receives identical ordered evidence. The revised
+prompt is available as `EVIDENCE_COMPLETE_INSTRUCTIONS` in
+`src/enterprise_rag/providers.py` and is opt-in through the
+`OpenAIAnswerModel` constructor. The default instructions remain the original
+ones. The citation validator ignores Go slice and Markdown syntax while still
+rejecting malformed and unknown document IDs. Quality review and generation
+metadata are stored under `data/derived/generation_evaluation_v10/`.
+
+## Bounded agentic retrieval experiment
+
+Run `python scripts/evaluate_agentic_v11.py` to recreate the
+[V11 report](rag_test_results_v11.txt) from its local checkpoint. The V11
+LangGraph workflow analyzes the question, retrieves through the existing
+vector or hybrid chunk tools, assembles V8 balanced context, checks evidence,
+and can try at most two further retrieval rounds. It then generates and
+verifies an answer, validates short source aliases, and maps citations back to
+original document IDs. The eight new evaluation questions are frozen in
+`scripts/heldout_v11.py`; checkpoints and manual review are under
+`data/derived/agentic_evaluation_v11/`.
+
+`BoundedAgenticRAG` and `AgentLimits` are in
+`src/enterprise_rag/agentic.py`. `configured_agent_limits()` reads the
+`RAG_AGENT_MAX_ADDITIONAL_ITERATIONS`, `RAG_AGENT_MAX_LLM_CALLS`,
+`RAG_AGENT_MAX_TOOL_CALLS`, `RAG_AGENT_MAX_CONTEXT_TOKENS`,
+`RAG_AGENT_MAX_OUTPUT_TOKENS`, `RAG_AGENT_MAX_TOTAL_OUTPUT_TOKENS`,
+`RAG_AGENT_MAX_EXECUTION_SECONDS`, and `RAG_AGENT_MAX_SUBQUERIES` environment
+variables for an opt-in instance. The evaluation uses the recorded defaults.
+The application default remains the original document-vector pipeline.
+
+## Adaptive agentic retrieval experiment
+
+`AdaptiveRAG` in `src/enterprise_rag/adaptive.py` is opt-in. It routes direct
+questions to the V10 vector/revised-prompt path and multi-part or ambiguous
+questions to a separate V12 LangGraph agent. A completed conventional answer
+that explicitly says required evidence was not found escalates to the agent.
+The agent distinguishes required gaps from optional context, carries exact
+technical terms into follow-up queries, and suppresses equivalent searches.
+The original V10/V11 implementations and application default are unchanged.
+
+The frozen development and evaluation questions are in `scripts/v12_sets.py`.
+To reproduce the [V12 report](rag_test_results_v12.txt) from its checkpoint,
+run `python scripts/evaluate_adaptive_v12.py render`. For a new experiment,
+run the same script with `dev`, inspect and grade the development results,
+then run `freeze` before `eval`. The evaluation command rejects changed
+routing code, question split, model, limits, corpus, or prior reports. The
+checkpoint, frozen configuration, and manual review are stored under
+`data/derived/adaptive_evaluation_v12/`. Fresh evaluation calls incur OpenAI
+API charges. The existing 24 V11 questions informed development but were not
+reused as an untouched V12 test set.
+
+## Evidence-driven adaptive retrieval experiment
+
+`EvidenceDrivenRAG` in `src/enterprise_rag/evidence_driven.py` is opt-in. It
+starts with vector or hybrid top-five chunk retrieval and V8 balanced context.
+A structured evidence check identifies requested parts supported by that
+context. Sufficient evidence goes to the existing revised-prompt answer model
+with short source aliases. Missing required evidence enters a bounded
+LangGraph agent seeded with the first retrieval batch, so it does not repeat
+the initial search. The agent can return a supported partial answer or an
+explicit insufficient-evidence response. The V10, V11, and V12 paths remain
+available separately.
+
+Run `python scripts/evaluate_evidence_v13.py render` to recreate the
+[V13 report](rag_test_results_v13.txt) from its checkpoint. The experiment
+ran `dev`, then `freeze`, then `eval`; the evaluation command rejects changes
+to the frozen corpus, questions, models, limits, implementation, and prior
+reports. The source-backed holdout and corpus-absent probes are defined in
+`scripts/v13_sets.py`. Checkpoint, frozen configuration, and manual review
+are under `data/derived/evidence_evaluation_v13/`. Fresh evaluation calls
+incur OpenAI API charges. V13 is not the application default.
+
 To clear local database and Blob data, run `docker compose down -v` after
 stopping the services. This deletes both Docker volumes. Raw Parquet and the
 sample under `data/` are separate files and are not changed by that command.

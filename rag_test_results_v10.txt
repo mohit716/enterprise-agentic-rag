@@ -1,0 +1,1051 @@
+RAG V10 answer-generation and citation-validation reliability evaluation
+Rendered: 2026-11-26T00:52:06-05:00
+64 independent OpenAI calls: 16 frozen questions x V8 vector and V9 hybrid retrieval x original and evidence-completeness prompts. Each prompt pair receives identical ordered V9 retrieved hits, titles, source text, and per-hit character cap; no retrieval is rerun.
+Original instructions are byte-for-byte the V9 OpenAI instructions. Revised instructions only add a generic evidence-completeness check; neither expected IDs nor reference facts enter runtime generation. Model, 2048 output cap, and 12000-character per-hit cap are unchanged.
+Citation validation now ignores ordinary Go slice brackets, Markdown code and links while rejecting malformed and unknown document citations. Both prompt variants use this same validator.
+V8 report SHA-256: eb624c56fa6c303b2bc2b9c9b2f69d635f2e7edbb5e891928a1b161d92bcad22; V9 report SHA-256: 1a32c7c58ee692a0c2ecc35e55880502b5196539dfa4bf2ceb815876ce732287
+V9 checkpoint SHA-256: 2e14793f49791abd97e70f9db63ad1bbaef2ac7c074cebe4bf11dedd8aad4a19; corpus SHA-256: f12d4c15982d48e64c280368b0eb30f1ff4c169bde1363f6d4bcdfd91b7b4152
+Model: gpt-6-luna; output cap: 2048; per-hit character cap: 12000
+Quality grades are manual against frozen source evidence after generation. Correctness counts completed, usable responses whose claims are supported; completeness means they cover all requested requirements and relevant source conditions. One run per cell does not measure variance.
+No default prompt or retrieval configuration is changed.
+
+Aggregate comparison
+original (8 questions):
+  v8_vector/original: correct 8/8, complete 7/8, citations valid 8/8, API completed 8/8, errors 0/8, input/cached/output/reasoning 32047/32023/2073/0, mean latency 2.506s
+  v8_vector/evidence_complete: correct 8/8, complete 8/8, citations valid 8/8, API completed 8/8, errors 0/8, input/cached/output/reasoning 32519/3024/2764/0, mean latency 2.758s
+  hybrid_rrf/original: correct 8/8, complete 7/8, citations valid 8/8, API completed 8/8, errors 0/8, input/cached/output/reasoning 29252/29228/2569/0, mean latency 2.713s
+  hybrid_rrf/evidence_complete: correct 7/8, complete 7/8, citations valid 7/8, API completed 7/8, errors 1/8, input/cached/output/reasoning 29724/5307/3266/0, mean latency 3.349s
+heldout (8 questions):
+  v8_vector/original: correct 8/8, complete 7/8, citations valid 8/8, API completed 8/8, errors 0/8, input/cached/output/reasoning 26438/26414/1370/0, mean latency 1.717s
+  v8_vector/evidence_complete: correct 8/8, complete 7/8, citations valid 8/8, API completed 8/8, errors 0/8, input/cached/output/reasoning 26910/8193/1756/0, mean latency 1.988s
+  hybrid_rrf/original: correct 8/8, complete 7/8, citations valid 8/8, API completed 8/8, errors 0/8, input/cached/output/reasoning 28492/28468/1432/0, mean latency 1.953s
+  hybrid_rrf/evidence_complete: correct 8/8, complete 8/8, citations valid 8/8, API completed 8/8, errors 0/8, input/cached/output/reasoning 28964/1254/1960/0, mean latency 2.160s
+all (16 questions):
+  v8_vector/original: correct 16/16, complete 14/16, citations valid 16/16, API completed 16/16, errors 0/16, input/cached/output/reasoning 58485/58437/3443/0, mean latency 2.111s
+  v8_vector/evidence_complete: correct 16/16, complete 15/16, citations valid 16/16, API completed 16/16, errors 0/16, input/cached/output/reasoning 59429/11217/4520/0, mean latency 2.373s
+  hybrid_rrf/original: correct 16/16, complete 14/16, citations valid 16/16, API completed 16/16, errors 0/16, input/cached/output/reasoning 57744/57696/4001/0, mean latency 2.333s
+  hybrid_rrf/evidence_complete: correct 15/16, complete 15/16, citations valid 15/16, API completed 15/16, errors 1/16, input/cached/output/reasoning 58688/6561/5226/0, mean latency 2.754s
+
+Observed findings
+The revised prompt completed D4's network diagram, scoped access list, and KMS proof for both retrieval strategies. For H3, it added the authzMapper KMS key ARN condition with hybrid retrieval but the V8 vector answer still omitted it.
+Hybrid Q3 with the revised prompt ended at the unchanged 2048-token cap. The API status was incomplete, the answer stopped mid-sentence, and it also contained a shortened document citation ID. It is counted as an error rather than a successful answer. The other 63 responses completed.
+All four H5 answers include Go slice syntax and valid source citations; the revised citation validator no longer rejects the ordinary [] brackets.
+v8_vector: completeness 14/16 -> 15/16; input tokens 58485 -> 59429 (+1.6%); output tokens 3443 -> 4520 (+31.3%); mean latency 2.111s -> 2.373s.
+hybrid_rrf: completeness 14/16 -> 15/16; input tokens 57744 -> 58688 (+1.6%); output tokens 4001 -> 5226 (+30.6%); mean latency 2.333s -> 2.754s.
+Cached-input counts vary strongly with call order and provider caching; raw input token counts include cached input. This single-run, 16-question comparison does not justify changing the default prompt or retrieval configuration.
+
+Per-question paired results
+============================================================================================
+Q1: What is the purpose of the perf-canary service, and what performance metrics does it collect?
+Reference facts (evaluation only): perf-canary is a synthetic inference workload; latency and throughput metrics
+-- v8_vector: frozen retrieval context --
+Context SHA-256: 35adca7b95f0ffdb2005a6dfe5c52e8b44c1a4b49c978d1c10dc0c5ae54155b0; source spans: 4; proxy tokens: 4966
+Retrieved parent IDs: dsid_e54ef48bae78474684a957cf613d47d5, dsid_77c10c0717a74b3e8a3d9c110a72ed81, dsid_c26acbe60603443eb3b457abd5d45a98
+Document recall: 1.000; fact coverage: 4/4; passage coverage: 1/1
+  original prompt:
+  Correctness/completeness: CORRECT/COMPLETE; notes: Completed answer covers the requested facts with source support.
+  Citations: valid; cited IDs: dsid_e54ef48bae78474684a957cf613d47d5
+  Response ID/status/incomplete reason: resp_04935f500c34177f016b07c794aae487d2aae26780e634d7dc/completed/None
+  Tokens input/cached/output/reasoning/total: 4378/4375/110/0/4488
+  Latency overall/API: 1.929s/1.9287785000051372s; errors: None
+  Generated answer (verbatim):
+perf-canary is an always-on synthetic workload that calls internal inference endpoints for a curated set of models. It is used to monitor performance while staying within an overhead budget and avoiding customer data. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+It collects p50/p95/p99 latency, tokens per second, prefill/decode performance, queueing time, and batch statistics. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+  evidence_complete prompt:
+  Correctness/completeness: CORRECT/COMPLETE; notes: Completed answer covers the requested facts with source support.
+  Citations: valid; cited IDs: dsid_e54ef48bae78474684a957cf613d47d5
+  Response ID/status/incomplete reason: resp_05c089259362b5c4016b07c796575887d2bce3b205e75953ce/completed/None
+  Tokens input/cached/output/reasoning/total: 4437/0/130/0/4567
+  Latency overall/API: 1.518s/1.5179621000424959s; errors: None
+  Generated answer (verbatim):
+The **perf-canary** service is an always-on synthetic workload that calls internal inference endpoints for a curated set of models. It is used to monitor performance while staying within its overhead budget, and it must use synthetic prompts without capturing or emitting customer data. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+It collects performance metrics including **p50, p95, and p99 latency; tokens per second; prefill/decode; queueing time; and batch statistics**. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+-- hybrid_rrf: frozen retrieval context --
+Context SHA-256: 6b4c099270ba00e55ea7462e3b4ffd94b044bf0d6884ef482038cc1379736b30; source spans: 2; proxy tokens: 3329
+Retrieved parent IDs: dsid_e54ef48bae78474684a957cf613d47d5
+Document recall: 1.000; fact coverage: 4/4; passage coverage: 1/1
+  original prompt:
+  Correctness/completeness: CORRECT/COMPLETE; notes: Completed answer covers the requested facts with source support.
+  Citations: valid; cited IDs: dsid_e54ef48bae78474684a957cf613d47d5
+  Response ID/status/incomplete reason: resp_0a4b19da10beabcc016b07c797c97487d2bffe668650db235d/completed/None
+  Tokens input/cached/output/reasoning/total: 2957/2954/110/0/3067
+  Latency overall/API: 1.381s/1.3812953000306152s; errors: None
+  Generated answer (verbatim):
+perf-canary is an always-on synthetic workload that calls internal inference endpoints for a curated set of models, helping monitor performance while staying within an overhead budget and avoiding customer data. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+It collects latency percentiles (p50/p95/p99), tokens per second, prefill/decode performance, queueing time, and batch statistics. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+  evidence_complete prompt:
+  Correctness/completeness: CORRECT/COMPLETE; notes: Completed answer covers the requested facts with source support.
+  Citations: valid; cited IDs: dsid_e54ef48bae78474684a957cf613d47d5
+  Response ID/status/incomplete reason: resp_032f109b04551419016b07c799319887d2a0dc3f331a297ce0/completed/None
+  Tokens input/cached/output/reasoning/total: 3016/0/118/0/3134
+  Latency overall/API: 1.469s/1.469256000011228s; errors: None
+  Generated answer (verbatim):
+perf-canary is a lightweight, always-on synthetic workload that calls internal inference endpoints for a curated set of models. It is intended to measure performance while staying within the overhead budget and without capturing or emitting customer data. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+It collects performance metrics including p50/p95/p99 latency, tokens per second, prefill/decode performance, queueing time, and batch statistics. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+============================================================================================
+Q2: If the perf-canary service needs to be immediately disabled in production, what steps should the on-call engineer take, and which dashboards should they monitor?
+Reference facts (evaluation only): production disable options; dashboards and post-disable monitoring
+-- v8_vector: frozen retrieval context --
+Context SHA-256: b4e51fcfb9b817903df205bac7eb65c41fdc173ba70eeb45c47af94cfd7eab9c; source spans: 2; proxy tokens: 3329
+Retrieved parent IDs: dsid_e54ef48bae78474684a957cf613d47d5
+Document recall: 1.000; fact coverage: 5/5; passage coverage: 2/2
+  original prompt:
+  Correctness/completeness: CORRECT/COMPLETE; notes: Completed answer covers the requested facts with source support.
+  Citations: valid; cited IDs: dsid_e54ef48bae78474684a957cf613d47d5
+  Response ID/status/incomplete reason: resp_0f89f2de3b15b221016b07c7a5300887d2ab44f2507a4f8bd1/completed/None
+  Tokens input/cached/output/reasoning/total: 2968/2965/243/0/3211
+  Latency overall/API: 2.058s/2.0579445000039414s; errors: None
+  Generated answer (verbatim):
+Use the **control-plane disable** first: turn off perf-canary for the affected region, then confirm it acknowledges the change (for example, logs or a metric showing `targets=0` or `disabled=true`). Verify inference-endpoint QPS drops to approximately zero and that metrics stop changing except for heartbeat/health. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+If the control plane is unavailable or the service is misbehaving, set the region’s model allowlist to empty or its QPS cap to zero, if configuration is reachable. If that does not stop the workload—or config is unavailable—scale the Deployment to zero and confirm endpoint QPS counters drop; note why this last-resort step was needed in the incident thread. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+Monitor the **“Perf Canary – Per Model” Grafana dashboard** for latency and tokens/sec, and the **capacity/overhead dashboard** for GPU utilization and canary QPS counters. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+  evidence_complete prompt:
+  Correctness/completeness: CORRECT/COMPLETE; notes: Completed answer covers the requested facts with source support.
+  Citations: valid; cited IDs: dsid_e54ef48bae78474684a957cf613d47d5
+  Response ID/status/incomplete reason: resp_023a57dfc51df716016b07c7a22e8c87d29c9ecfea2e77e3d6/completed/None
+  Tokens input/cached/output/reasoning/total: 3027/3024/383/0/3410
+  Latency overall/API: 3.015s/3.0151043999940157s; errors: None
+  Generated answer (verbatim):
+1. **Disable it immediately through the control plane**, the preferred and safest method: set perf-canary’s enablement to disabled for the affected region. Confirm it has refreshed the config by checking logs or a metric for `targets=0` or `disabled=true`. Then verify inference-endpoint QPS falls to about zero and metrics stop changing except for heartbeat/health. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+2. **If full disable is unavailable but config is reachable**, set that region’s target-model allowlist to empty or set its QPS cap to zero, and validate that the request loop stops. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+3. **If the config plane is unavailable or the service is misbehaving**, use the last resort: scale the Deployment to zero with `kubectl scale deployment/perf-canary --replicas=0`. Confirm endpoint QPS counters drop, and explain in the incident thread why this last-resort action was needed. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+4. **Monitor the Grafana “Perf Canary – Per Model” dashboard** for per-model p95, tokens/sec, and performance breakdowns. Also monitor the capacity/overhead view—GPU utilization and canary QPS counters—to verify load drops and assess overhead. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+5. If disabling is due to a privacy or safety concern, open at least a Sev2 incident and notify Security & Compliance. If due to overhead, capture GPU utilization and canary QPS before and after disabling. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+-- hybrid_rrf: frozen retrieval context --
+Context SHA-256: 4835bf6bc46482e39844564ad1d734c311f090e0633c39a18af212f91a2c4cca; source spans: 2; proxy tokens: 3329
+Retrieved parent IDs: dsid_e54ef48bae78474684a957cf613d47d5
+Document recall: 1.000; fact coverage: 5/5; passage coverage: 2/2
+  original prompt:
+  Correctness/completeness: CORRECT/COMPLETE; notes: Completed answer covers the requested facts with source support.
+  Citations: valid; cited IDs: dsid_e54ef48bae78474684a957cf613d47d5
+  Response ID/status/incomplete reason: resp_00e279be6697b084016b07c79f315887d2bf0c89433161a635/completed/None
+  Tokens input/cached/output/reasoning/total: 2968/2965/344/0/3312
+  Latency overall/API: 3.074s/3.073362499999348s; errors: None
+  Generated answer (verbatim):
+1. **Disable it immediately through the control plane:** set perf-canary’s region enablement to disabled, then confirm it has refreshed its config (for example, logs or a metric showing `targets=0` or `disabled=true`). Verify inference-endpoint QPS falls to approximately zero and metrics stop changing except for heartbeat/health. [dsid_e54ef48bae78474684a957cf613d47d5]
+2. **If full disable is unavailable but config is reachable,** empty the region’s model allowlist or set its QPS cap to zero, and verify the request loop stops. **If the config plane is unavailable or the service is misbehaving,** scale the Deployment to zero with `kubectl scale deployment/perf-canary --replicas=0`, confirm endpoint QPS drops, and note why the last-resort action was needed in the incident thread. [dsid_e54ef48bae78474684a957cf613d47d5]
+3. **Monitor** the “Perf Canary – Per Model” Grafana dashboard for p95 and tokens/sec, and the capacity/overhead dashboard for GPU utilization and canary QPS counters. For verification, check that inference QPS drops to approximately zero; if disabling because of overhead, capture GPU utilization and canary QPS before and after. [dsid_e54ef48bae78474684a957cf613d47d5]
+4. If the disable is due to privacy or safety concerns, open at least a Sev2 incident and notify Security & Compliance. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+  evidence_complete prompt:
+  Correctness/completeness: CORRECT/COMPLETE; notes: Completed answer covers the requested facts with source support.
+  Citations: valid; cited IDs: dsid_e54ef48bae78474684a957cf613d47d5
+  Response ID/status/incomplete reason: resp_0eae253b0315f9ed016b07c79aa97487d2ab91e6a9621e88ad/completed/None
+  Tokens input/cached/output/reasoning/total: 3027/0/410/0/3437
+  Latency overall/API: 4.451s/4.450600599986501s; errors: None
+  Generated answer (verbatim):
+1. **Disable it through the control plane first:** set perf-canary’s enablement to disabled for the affected region. Confirm it acknowledges the refresh—for example, logs or a metric show `targets=0` or `disabled=true`. Then verify inference-endpoint QPS drops to approximately zero and metrics stop changing apart from heartbeat/health signals. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+2. **If full disable is unavailable but configuration is reachable:** empty the region’s model allowlist or set its QPS cap to zero, and verify the request loop stops. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+3. **If the config plane is unavailable or the service is misbehaving:** as a last resort, scale the Deployment to zero with `kubectl scale deployment/perf-canary --replicas=0`. Confirm endpoint QPS counters drop, and note in the incident thread why this fallback was needed. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+4. **Monitor:** use the Grafana **“Perf Canary – Per Model”** dashboard for p95, tokens/sec, and breakdowns, and the capacity/overhead dashboard for GPU utilization and canary QPS counters. [dsid_e54ef48bae78474684a957cf613d47d5] For verification, check the relevant region’s endpoint QPS counters and confirm the canary’s metrics have stopped changing except for heartbeat/health. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+If disabling is prompted by privacy or safety concerns, open at least a Sev2 incident and notify Security & Compliance. If the cause is excessive overhead, capture GPU utilization and canary QPS before and after disabling. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+============================================================================================
+Q3: We are onboarding an enterprise customer who requires cross-account GPU bursting and third-party vendor integration. What technical, security, billing, and operational requirements must be addressed before production deployment?
+Reference facts (evaluation only): technical; security; billing; operational requirements
+-- v8_vector: frozen retrieval context --
+Context SHA-256: 982680931d0c1edc8e2ec63cb52b47eb2d3b76a07946d5e54553e05b9d032148; source spans: 5; proxy tokens: 5977
+Retrieved parent IDs: dsid_229dd48e9b1d466a81ebaffe3ec84469, dsid_8af01878fb504132b36f129953e25dd9, dsid_aeb0022d62bc43beb6549ba92e5655eb, dsid_e3f4e99bbafe437a93ebfba0c789d9fe
+Document recall: 1.000; fact coverage: 6/6; passage coverage: 3/3
+  original prompt:
+  Correctness/completeness: CORRECT/COMPLETE; notes: Completed answer covers the requested facts with source support.
+  Citations: valid; cited IDs: dsid_229dd48e9b1d466a81ebaffe3ec84469, dsid_8af01878fb504132b36f129953e25dd9, dsid_aeb0022d62bc43beb6549ba92e5655eb, dsid_e3f4e99bbafe437a93ebfba0c789d9fe
+  Response ID/status/incomplete reason: resp_02b60f48cd3ced60016b07c7a747d887d2a4b71ca762c635fa/completed/None
+  Tokens input/cached/output/reasoning/total: 5123/5120/1257/0/6380
+  Latency overall/API: 9.229s/9.228645600029267s; errors: None
+  Generated answer (verbatim):
+Before production, address both the **cross-account burst enrollment** and the **vendor-integration onboarding** requirements:
+
+### Technical and operational readiness
+- Enroll the borrower through the `redwood-gpu-burst-enroll` IaC module and pass its CI gate. Preflight requires a clean Terraform plan, a successful lender-harness IAM assumption, borrower-to-lender egress probing below 200 ms, a configured cost cap and billing-family contact, and 100 synthetic smoke requests validating end-to-end prefix caching and KV fill. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- Provide the required IAM template, network-check manifest (allowed egress CIDRs, NAT configuration, and verification probe), and cost-cap configuration. The role should trust only the lender control-plane principal and have scoped permissions. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- Run a documented canary before promotion. The burst document specifies a 7-day canary at 1% of production traffic or a synthetic schedule, but the provided text cuts off before giving the full canary thresholds; confirm those thresholds from the complete plan. Before promotion, pin and review the IaC version, document canary duration and thresholds, update the runbook and ownership/play IDs, and attach dashboards and alerts to the CI run. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- For the vendor integration, complete pre-onboarding coordination and the applicable validation tests. Depending on integration type, this includes identity/SCIM tests, network route and egress checks, KMS encrypt/decrypt and rotation checks, and webhook replay/backpressure tests. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- Establish telemetry and operational monitoring. The vendor playbook calls for metrics including ingest rate, latency percentiles, error rate, KV-cache hit ratio, and token consumption; its canary monitors latency, errors, and cost anomalies. The cross-account burst path also needs request-success, tail-latency, spend-cap, and pool-saturation signals. [dsid_aeb0022d62bc43beb6549ba92e5655eb] [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+
+### Security and compliance
+- Confirm the vendor contract authorizes the access scope and data handling, the data classification is approved, contacts and escalation paths are collected, and legal/procurement signoff is documented. Obtain and review applicable security artifacts, such as SOC 2 or equivalent, an executed DPA, and a recent penetration-test report or self-attestation. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- Collect the vendor’s access request details, including IP ranges, hostnames, SSH keys or public certificates, expected egress, and data types. Apply least-privilege access and verify network paths. [dsid_aeb0022d62bc43beb6549ba92e5655eb] [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- The supplier-risk discussion also identifies data-handling/network-flow diagrams, data-residency mapping, security evidence, and certificate revocation and data-deletion steps at offboarding as items to address. [dsid_e3f4e99bbafe437a93ebfba0c789d9fe]
+
+### Billing and SLO safeguards
+- Set each borrower’s daily burst spend cap; the router enforces a hard stop at the cap plus a 10% buffer. Confirm the emergency hard-stop setting and billing contact. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- Plan for the burst contract’s targets: 99.8% request success over a rolling 30 days, burst P95 latency no greater than 1.5× local-pool P95 for the same model class, and a minimum 20% lender capacity reserved for local commits (burst saturation must not exceed 80%). [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- Validate vendor billing or cost telemetry as applicable. The vendor playbook calls for telemetry and cost-contract checks; if integrating third-party model adapters, the adapter playbook additionally requires a billing test and cost-profile validation. [dsid_aeb0022d62bc43beb6549ba92e5655eb] [dsid_8af01878fb504132b36f129953e25dd9]
+
+### Cutover, rollback, and ownership
+- For vendor cutover, the playbook recommends a 2–5% production canary held for 60–120 minutes, followed by gradual ramps; it specifies rollback triggers for sustained error rate above 2% or latency above 2× baseline for 10 minutes, or evidence of leakage or unauthorized access. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- Define incident contacts, runbooks, dashboards, alerts, and rollback ownership before launch. For burst SLO violations, the documented responses include throttling new bursts and notifying owners; repeated violations can lead to escalation and temporary bans on non-critical bursts. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- The vendor playbook sets customer-facing acceptance targets including 95% telemetry completeness at canary and post-cutover API error rate below 1% over the first 72 hours. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+
+The supplied documents do not specify a single combined production-approval checklist or the full burst-canary thresholds, so those details should be confirmed rather than assumed. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+
+  evidence_complete prompt:
+  Correctness/completeness: CORRECT/COMPLETE; notes: Completed answer covers the requested facts with source support.
+  Citations: valid; cited IDs: dsid_229dd48e9b1d466a81ebaffe3ec84469, dsid_8af01878fb504132b36f129953e25dd9, dsid_aeb0022d62bc43beb6549ba92e5655eb
+  Response ID/status/incomplete reason: resp_05954d97b2330049016b07c7b09e7887d2bee9159a572deb6f/completed/None
+  Tokens input/cached/output/reasoning/total: 5182/0/1639/0/6821
+  Latency overall/API: 10.518s/10.51810420001857s; errors: None
+  Generated answer (verbatim):
+Before production, address the following requirements. The documents describe separate processes for cross-account GPU bursting and vendor integration; they do not specify how to combine them into one deployment plan.
+
+### Technical and integration readiness
+- **Enroll the borrower through the cross-account IaC module** `redwood-gpu-burst-enroll`; pin and review its version. The required enrollment artifacts include a scoped IAM role, a network-check manifest listing allowed egress CIDRs and NAT configuration plus a verification probe, and a cost-cap configuration. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- **Pass burst preflight CI checks:** Terraform plan has no drift; the lender test harness can assume the borrower role; the borrower-to-lender control-plane egress probe succeeds with latency under 200 ms; a cost cap and billing-family contact are configured; and 100 synthetic requests validate end-to-end prefix caching and KV fill. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- **Validate the vendor integration** using the checks applicable to its integration type. Examples include successful SSO login and role mapping, SCIM provision/de-provision, validated peering routes and egress, least-privilege KMS access with successful encrypt/decrypt, or webhook event acceptance and retry behavior. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- **Establish vendor telemetry and test evidence:** the vendor playbook calls for metrics and traces flowing to the customer’s observability workspace, a 24-hour scaled-down synthetic-traffic dry run in staging, and a canary with at least 95% of required ingestion metrics flowing. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+
+### Security and access
+- **Use least-privilege burst access.** The documented borrower role trusts only the lender-control-plane principal and is scoped to `STS:AssumeRole`, audit-only `logs:PutLogEvents`, read-only `ec2:DescribeInstances`, and `monitoring:GetMetricData`. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- **Complete vendor prerequisites before technical work:** confirm the contract covers vendor access, data handling, SLAs, and approved data classification; collect primary, backup, and escalation contacts; and require an access-request ticket specifying IP ranges, hostnames, keys/certificates, expected egress, and data types. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- **Verify vendor security and legal artifacts:** applicable SOC 2 Type II or equivalent, executed DPA clauses, a pen-test report or summary from the last 12 months (or vendor self-attestation), and documented Legal and Procurement signoff. The playbook also says it assumes an executed contract approving vendor access scope and data classification. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- **Include post-cutover security actions:** re-run the access review and close temporary cutover access; if rollback is triggered, Security conducts a focused log and access audit. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+
+### Billing and cost controls
+- **Set a borrower daily burst spend cap.** The router enforces a hard stop at the cap plus a 10% buffer; the enrollment configuration includes `daily_limit_usd` and an `emergency_hard_stop` flag that can refuse all new bursts immediately. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- **Set the billing-family contact** as part of burst preflight. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- **Validate vendor billing behavior before launch:** exercise the vendor cost profile and verify that the billing engine ingests metrics events and calculates credits correctly. [dsid_8af01878fb504132b36f129953e25dd9]
+- **Monitor cost during the vendor canary:** token-consumption or cost anomalies must remain below 15% above baseline under the stated canary criteria; verify billing signals again during post-cutover diagnostics. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+
+### SLOs, rollout, and operations
+- **Meet the burst SLO contract:** 99.8% request success over a rolling 30-day window; bursted-request P95 latency no greater than 1.5× local-pool P95 for the same model class; and lender local-tenant reservation of at least 20%, with burst saturation not exceeding 80%. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- **Run the burst canary for seven days** at 1% of production traffic or on synthetic schedules. Before promotion, document the canary duration and telemetry thresholds, update the runbook and ownership/play IDs, and attach dashboards and alerts to the CI run. The enrollment document also requires a canary plan summary, smoke logs, and dashboard link. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- **Use the vendor cutover sequence:** canary at 2–5% of production traffic (or a small tenant slice), hold steady for 60–120 minutes, then ramp 25% → 50% → 100% with 30–60-minute steady windows. The vendor playbook’s canary targets include customer-specific P95 latency (default 300 ms) and error rate below 1%; its post-cutover acceptance criterion is under 1% P95 error rate over the first 72 hours. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- **Define rollback and escalation actions.** For vendor cutover, rollback is triggered by sustained error rate above 2% P95 for 10 minutes, latency above 2× baseline for 10 minutes, or suspected data leakage/unauthorized access; actions are stakeholder notification and incident creation, route rollback or blocking vendor egress, SRE route verification and smoke tests, and Security audit. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- **Operate burst violation responses:** for a minor violation in a 24-hour window, throttle new burst requests by 30% across borrowers for 30 minutes and notify borrower owners; after more than three violations in seven days, escalate to capacity planning and temporarily ban non-critical bursts for offending borrowers until mitigation. Persistent fairness violations require priority-bucket reconfiguration and invoicing adjustments. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- **Assign owners and maintain the controls:** burst policy/allocator is owned by gpu-fleet-and-capacity, CI and metrics by eng-platform, and egress/NAT by cloud-accounts-and-networking; the vendor playbook assigns onboarding coordination to Customer Success, integration execution to Onboarding/Solutions Engineering, evidence review to Security and Compliance, and networking/throttling to SRE/Platform. Burst owners must review SLO thresholds and cost caps quarterly. [dsid_229dd48e9b1d466a81ebaffe3ec84469] [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+
+**Unsupported or unspecified:** The documents do not provide a unified production acceptance gate for a deployment that combines both processes, nor customer-specific vendor thresholds beyond the stated defaults and criteria. They also do not establish that the vendor integration itself must use cross-account GPU bursting.
+
+-- hybrid_rrf: frozen retrieval context --
+Context SHA-256: ad35c72037daf801334c22e453b50e70b8666c478884773d23274ec1f6e7b64f; source spans: 3; proxy tokens: 5888
+Retrieved parent IDs: dsid_229dd48e9b1d466a81ebaffe3ec84469, dsid_aeb0022d62bc43beb6549ba92e5655eb, dsid_8af01878fb504132b36f129953e25dd9
+Document recall: 1.000; fact coverage: 6/6; passage coverage: 3/3
+  original prompt:
+  Correctness/completeness: CORRECT/COMPLETE; notes: Completed answer covers the requested facts with source support.
+  Citations: valid; cited IDs: dsid_229dd48e9b1d466a81ebaffe3ec84469, dsid_8af01878fb504132b36f129953e25dd9, dsid_aeb0022d62bc43beb6549ba92e5655eb
+  Response ID/status/incomplete reason: resp_0f54a28c9c7c896b016b07c7bb15bc87d28574f4164f9e2ddb/completed/None
+  Tokens input/cached/output/reasoning/total: 5014/5011/1642/0/6656
+  Latency overall/API: 10.987s/10.987125899991952s; errors: None
+  Generated answer (verbatim):
+Before production, treat this as two coordinated workstreams—cross-account GPU bursting and vendor integration—and require both to pass their relevant gates. The documents do not specify a single combined approval process.
+
+### Cross-account GPU bursting
+
+- **Enroll and validate the borrower account through IaC and CI.** Use the `redwood-gpu-burst-enroll` Terraform module, a minimally scoped IAM role, a network-check manifest, and a cost-cap configuration. CI must confirm a clean Terraform plan, successful lender-side `AssumeRole`, borrower-to-lender egress probe latency under 200 ms, a configured daily cap and billing contact, and a 100-request end-to-end smoke test that checks prefix caching and KV fill. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- **Set and enforce the burst contract.** The burst path targets 99.8% request success over a rolling 30 days and burst-request P95 latency no greater than 1.5× local-pool P95 for the same model class. Each borrower must set a daily spend cap; the router hard-stops at the cap plus a 10% buffer. The lender must reserve at least 20% of pool capacity for local commits, and burst saturation must not exceed 80%. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- **Scope access and network paths.** The example IAM trust is limited to the lender control-plane principal, with permissions scoped to assume-role, audit logging, read-only instance description, and metrics reads. Validate allowed egress CIDRs, NAT configuration, and the network probe; confirm the role ARN and trust policy remain correct. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- **Canary before promotion.** Run a seven-day canary at 1% of production traffic or on synthetic schedules using up to 5% of a small lender pool. Monitor P95 latency, errors, billing deltas, and KV cache miss rate; acceptance requires no SLO violations and cost deltas within ±15% of forecast. CI promotes only after the canary passes. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- **Enforce rollout controls.** Burst-routing or allocator-policy changes require a staged rollout, mandatory canary, and signed plan from the GPU-fleet owner. Changes to default priority buckets require a migration runbook and pre-approved data-backfill step. Commit the plan summary, smoke logs, and canary dashboard link with IaC changes. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+
+### Third-party vendor integration
+
+- **Complete pre-engagement governance.** Confirm the contract permits the vendor’s access and data handling, agree the data classification, collect primary and backup contacts and escalation details, and require an access-request ticket listing IP ranges, hostnames, keys or certificates, expected egress, and data types. Legal and Procurement signoff must be documented; the playbook assumes an executed contract and required legal documents before engagement. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- **Provide and verify security evidence.** Collect an applicable SOC 2 Type II or equivalent attestation, an executed DPA, and a recent penetration-test report or vendor self-attestation. The evidence gate also calls for a network diagram, an access list with scope and TTLs, and KMS integration evidence with an encrypt/decrypt example. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- **Validate the integration and data protections.** Test the relevant flows—for example, SSO role mapping, SCIM provisioning and de-provisioning, network routes and connectivity, KMS encrypt/decrypt, or webhook acceptance and retries. For model adapters, validate health, capabilities, inference correctness, telemetry, performance at target token lengths, fidelity against the Redwood baseline, and billing ingestion. In Private mode, do not route PII to externally hosted adapters without explicit contract; use preferred mTLS for Dedicated/Private or short-lived OAuth2 tokens for hosted connectors, rotated every 24 hours by default. [dsid_aeb0022d62bc43beb6549ba92e5655eb] [dsid_8af01878fb504132b36f129953e25dd9]
+- **Make telemetry and billing verifiable.** For enterprise onboarding, the customer-facing criteria include 95% of required ingestion metrics flowing at canary, structured logs and sampled end-to-end traces, and cost telemetry for daily token consumption and projected seven-day burn. For adapters, test the declared cost profile through the billing engine; the adapter document also calls for cross-validating telemetry and signed metrics batches to mitigate billing mismatches. [dsid_aeb0022d62bc43beb6549ba92e5655eb] [dsid_8af01878fb504132b36f129953e25dd9]
+- **Gate traffic progressively.** The vendor playbook starts at 2–5% traffic, holds steady for 60–120 minutes, and ramps through 25%, 50%, and 100% with steady-state windows. For adapters, route 1% for canary; do not allow a variant above 5% production traffic unless its p90 latency is within 2× the advertised capacity-hint p90 and fidelity delta is within configured tolerance. The adapter CI artifacts include performance results, fidelity report, telemetry verification, and signed security checklist. [dsid_aeb0022d62bc43beb6549ba92e5655eb] [dsid_8af01878fb504132b36f129953e25dd9]
+
+### Operational readiness
+
+- **Have owners, monitors, and rollback paths ready.** Assign named owners for integration, security, networking, platform, and customer communications; define dashboards and alerts before rollout. The vendor playbook’s rollback triggers include sustained error rate above 2% for 10 minutes, P95 latency above 2× baseline for 10 minutes, or suspected data leakage or unauthorized access. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- **Prepare burst-specific response procedures.** For burst denial, check IAM trust and STS logs and confirm the cap has not been exceeded. For egress exhaustion, inspect NAT, connection tracking, and SNAT usage, then use the documented shunting or alternate-egress options and engage networking operations. For billing disputes, retrieve per-request attribution and allocator-audit logs; the documented resolution path calls for a credit or invoice adjustment within three business days when appropriate. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- **Plan capacity, testing, and escalation.** Forecast lender capacity weekly using a ten-day rolling forecast based on prior 14-day peak metrics plus scheduled bursts. The burst document also requires a synthetic 2× traffic storm test and quarterly IAM-revocation, NAT-failure, and allocator-failover tests. Use the documented incident channels and response timelines, and retain the required rollout artifacts. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+
+The documents give different canary scopes and durations for burst enrollment, general vendor onboarding, and model adapters; apply the appropriate gates to each workstream rather than assuming one replaces another. [dsid_229dd48e9b1d466a81ebaffe3ec84469] [dsid_aeb0022d62bc43beb6549ba92e5655eb] [dsid_8af01878fb504132b36f129953e25dd9]
+
+  evidence_complete prompt:
+  Correctness/completeness: INCORRECT/INCOMPLETE_RESPONSE; notes: OpenAI response hit the 2048-token cap and stopped mid-sentence; it also cited a shortened unknown document ID. Partial factual text is not a complete usable response.
+  Citations: invalid: Answer cited documents absent from retrieval: ['dsid_8af01878fb504132b36f129953e25dd']; cited IDs: dsid_229dd48e9b1d466a81ebaffe3ec84469, dsid_8af01878fb504132b36f129953e25dd, dsid_aeb0022d62bc43beb6549ba92e5655eb
+  Response ID/status/incomplete reason: resp_03e4eaee002825a2016b07c7c62bd087d2a1059189bcd660ac/incomplete/max_output_tokens
+  Tokens input/cached/output/reasoning/total: 5073/0/2048/0/7121
+  Latency overall/API: 12.738s/12.737014600017574s; errors: OpenAI response status=incomplete; incomplete_reason=max_output_tokens; Answer cited documents absent from retrieval: ['dsid_8af01878fb504132b36f129953e25dd']
+  Generated answer (verbatim):
+Before production, treat this as two connected workstreams: enroll and validate the borrower for cross-account GPU bursting, and complete the vendor integration’s technical, security, and operational gates. The documents do not define one combined approval process, so each applicable gate below should be addressed.
+
+### Cross-account GPU bursting
+
+**Technical enrollment and CI**
+- Enroll the borrower through the `redwood-gpu-burst-enroll` Terraform module. Provide the borrower account ID, daily spend limit, and emergency hard-stop setting; include a minimal IAM role trusted only by the lender control-plane principal, with scoped permissions. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- Supply a network-check manifest covering allowed egress CIDRs, NAT configuration, and a verification probe. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- Pass preflight: clean Terraform plan with no drift; successful lender-harness AssumeRole; borrower-to-lender control-plane egress probe below 200 ms; configured cost cap and billing-family contact; and 100 synthetic requests against a small model to check end-to-end prefix caching and KV fill. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- Run a seven-day canary using either 1% of production traffic or synthetic schedules occupying up to 5% of a small lender pool. Monitor p95 latency, error rate, billing deltas, and KV cache miss rate; acceptance requires no SLO violations and cost deltas within ±15% of forecast. CI promotes the account after a passing canary, creating a `BurstPolicy` CR and applying final Terraform in the lending account. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- Pin and review the IaC module version, document the canary duration and telemetry thresholds, update the runbook and ownership, and attach dashboards and alerts to the CI run. Commit the plan summary, smoke logs, and canary dashboard link with IaC changes. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- Enforce pipeline gates: Terraform plans must include `cost_cap`; routing or allocator-policy changes require a staged rollout, mandatory canary, and signed plan by the GPU-fleet owner; priority-bucket default changes require a migration runbook and data-backfill pre-approval. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+
+**Burst SLOs, capacity, and billing**
+- Configure and monitor the burst contract: 99.8% request success over a rolling 30 days; burst-request P95 latency no greater than 1.5× local-pool P95 for the same model class; a borrower daily spend cap with router hard-stop at cap plus a 10% buffer; and at least 20% lender capacity reserved for local commits, with burst saturation not exceeding 80%. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- Track request success through burst-router spans, latency through trace-store, spend enforcement through cost-exporter and billing-allocator, and pool saturation through allocator telemetry. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- Plan for the documented responses: minor violations trigger a 30% reduction in new burst requests for 30 minutes and borrower-owner notification; more than three violations in seven days escalate to capacity planning and a temporary ban on non-critical bursts for the offending borrower; persistent fairness violations can require priority-bucket reconfiguration and invoice adjustments. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- Run a weekly ten-day lender-capacity forecast using prior 14-day peak metrics plus scheduled bursts. If spare capacity is below 25 GPUs, soft-cap new canaries for 48 hours; if expected burst revenue changes by more than 20% month over month, schedule a capacity-planning sync. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+- Keep billing evidence and remediation ready: retrieve per-request cost attribution logs for disputes, replay allocator allocations if misattribution is the cause, and apply any credit or invoice adjustment within three business days while notifying finance and the borrower owner. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+
+### Third-party vendor integration
+
+**Scope, access, and security**
+- Before technical work, confirm the contract authorizes the vendor access, data handling, and SLAs; confirm the integration’s data classification; collect primary, backup, and escalation contacts; and share a RACI matrix. The vendor must submit an access ticket listing IP ranges, hostnames, SSH keys/public certificates, expected egress, and data types. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- Complete applicable security and legal evidence: vendor SOC 2 Type II or equivalent attestation, executed DPA and required clauses, a pen-test report or summary from the last 12 months or vendor self-attestation, and documented Legal/Procurement signoff. The security gate also calls for a network diagram, access list with credential/service-account scopes, TTLs and approvals, and KMS integration evidence with a sample encrypt/decrypt workflow. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- Check data-residency constraints: Private-mode adapter deployments must not send PII to external-hosted adapters without explicit contract. Prefer mTLS for Dedicated/Private integrations; hosted connectors may use OAuth2 with short-lived tokens, rotated every 24 hours in production by default. Require pullable or streamed audit logs for model calls, configuration changes, and health changes. [dsid_8af01878fb504132b36f129953e25dd]
+
+**Integration validation, telemetry, and billing**
+- Validate the applicable integration paths: SSO/SAML/OIDC metadata exchange, auth flow, and role mapping; SCIM test-user provisioning, attribute mapping, and deprovisioning; peering/firewall routes, three pings, TCP checks, and traceroute; KMS rotation and encrypt/decrypt; and webhook/ingest event acceptance and retry behavior. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- Establish telemetry before cutover. The vendor onboarding playbook requires metrics for ingest rate, request latency percentiles, request error rate, KV cache hit ratio, and token consumption per request; sampled end-to-end traces with correlation IDs; structured logs; and cost telemetry for daily token consumption and projected seven-day burn. It sets 95% telemetry completeness at canary, and calls for 100% token accounting for billing in the adapter contract. [dsid_aeb0022d62bc43beb6549ba92e5655eb] [dsid_8af01878fb504132b36f129953e25dd]
+- For adapters, register the descriptor in staging and run automated health, capability, inference-correctness, and telemetry-push tests; benchmark target token lengths 32/128/512 and record p50/p90/p99; evaluate fidelity against the Redwood baseline; and test that `cost_profile` events are ingested and credits calculated correctly. [dsid_8af01878fb504132b36f129953e25dd]
+- Do not allow an adapter variant above 5% production traffic unless its p90 latency is within 2× the advertised capacity-hint p90 and its measured fidelity delta is within configured tolerance. Required CI artifacts are the performance CSV, fidelity evaluation report, telemetry-verification JSON, and signed security checklist. [dsid_8af01878fb504132b36f129953e25dd]
+
+**Cutover, monitoring, and operations**
+- For vendor onboarding, the standard runway target is 6–8 weeks. The recommended preparation includes staging integration, telemetry setup, basic SSO/SCIM tests, a staging dry-run, and 24 hours of scaled-down synthetic traffic. At vendor canary, route 2–5% of traffic and hold 60–120 minutes at steady state; monitor latency, error rate, and token-cost anomalies, with the documented defaults of 300 ms target latency, under 1% p95 error rate, and cost anomalies below +15% of baseline. Ramp 25% → 50% → 100% with 30–60 minute steady-state windows, then perform diagnostics at 24 hours, 72 hours, and day 14. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- Define rollback triggers and owners: sustained error rate above 2% p95 or latency above 2× baseline for 10 minutes, or evidence of leakage or unauthorized access. The documented response is stakeholder notification and incident creation, routing back to the prior integration or blocking vendor egress, route verification and smoke tests, and a focused security log/access audit. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- Set operational alerting and escalation. The vendor playbook specifies alerts for error rate above 1% p95 sustained five minutes and latency above 2× baseline sustained five minutes; Level 1 onboarding engineering responds in 30 minutes, SRE in 60 minutes, Security in two hours, with executive notification if customer impact exceeds two hours or an SLA credit is likely. For burst incidents, page GPU-fleet on-call for allocator/pool issues and eng-platform for CI/configuration errors; use `#gpu-cross
+
+============================================================================================
+D1: According to the perf-canary production runbook, what GPU capacity overhead target applies, and what should engineers do if overhead is uncertain?
+Reference facts (evaluation only): target below 0.5% of GPU capacity; do not expand coverage while overhead is uncertain
+-- v8_vector: frozen retrieval context --
+Context SHA-256: 5347c9bc3963359e2070e57e2aef7b59a5cf22b21fb3c3e0cf76e7831ee9529c; source spans: 4; proxy tokens: 5960
+Retrieved parent IDs: dsid_e54ef48bae78474684a957cf613d47d5, dsid_580c5bd534e24ac2a92bc6f987a8406a, dsid_12bc45ef239d4009b6a1acff8ac3ec38, dsid_a8378f3dd1094b0cbf9b703eba51e378
+Document recall: 1.000; fact coverage: 2/2; passage coverage: 1/1
+  original prompt:
+  Correctness/completeness: CORRECT/COMPLETE; notes: Completed answer covers the requested facts with source support.
+  Citations: valid; cited IDs: dsid_e54ef48bae78474684a957cf613d47d5
+  Response ID/status/incomplete reason: resp_0222637855563b9b016b07c7d6a76487d29d5a4653d5af3eac/completed/None
+  Tokens input/cached/output/reasoning/total: 4935/4932/56/0/4991
+  Latency overall/API: 0.987s/0.9866765000042506s; errors: None
+  Generated answer (verbatim):
+The overhead target is **below 0.5% of GPU capacity for covered models**. If overhead is uncertain, engineers should **not expand coverage**. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+  evidence_complete prompt:
+  Correctness/completeness: CORRECT/COMPLETE; notes: Completed answer covers the requested facts with source support.
+  Citations: valid; cited IDs: dsid_e54ef48bae78474684a957cf613d47d5
+  Response ID/status/incomplete reason: resp_0730625ac7530281016b07c7d57d9887d2a05ee285fccf1a99/completed/None
+  Tokens input/cached/output/reasoning/total: 4994/0/59/0/5053
+  Latency overall/API: 1.163s/1.1630926000070758s; errors: None
+  Generated answer (verbatim):
+The target is to keep perf-canary below **0.5% of GPU capacity** for covered models. If overhead is uncertain, engineers should **not expand coverage**. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+-- hybrid_rrf: frozen retrieval context --
+Context SHA-256: dca71e8180f976d771a683a8668c8e81b16e91bd382ff029f7a24e684780baed; source spans: 3; proxy tokens: 6000
+Retrieved parent IDs: dsid_e54ef48bae78474684a957cf613d47d5, dsid_8b406e14d75a4226a86b67ae5994511a, dsid_580c5bd534e24ac2a92bc6f987a8406a
+Document recall: 1.000; fact coverage: 2/2; passage coverage: 1/1
+  original prompt:
+  Correctness/completeness: CORRECT/COMPLETE; notes: Completed answer covers the requested facts with source support.
+  Citations: valid; cited IDs: dsid_e54ef48bae78474684a957cf613d47d5
+  Response ID/status/incomplete reason: resp_001d5659061496a3016b07c7d4342087d2bfd1f29ef4e3acdb/completed/None
+  Tokens input/cached/output/reasoning/total: 5385/5382/57/0/5442
+  Latency overall/API: 1.384s/1.383829300000798s; errors: None
+  Generated answer (verbatim):
+The overhead target is **below 0.5% of GPU capacity** for covered models. If overhead is uncertain, engineers should **not expand model coverage**. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+  evidence_complete prompt:
+  Correctness/completeness: CORRECT/COMPLETE; notes: Completed answer covers the requested facts with source support.
+  Citations: valid; cited IDs: dsid_e54ef48bae78474684a957cf613d47d5
+  Response ID/status/incomplete reason: resp_0bfe819c658070bc016b07c7d2d24087d2892a791199fbfac6/completed/None
+  Tokens input/cached/output/reasoning/total: 5444/0/60/0/5504
+  Latency overall/API: 1.357s/1.3565437000361271s; errors: None
+  Generated answer (verbatim):
+The target is to keep perf-canary below **0.5% of GPU capacity** for covered models. If overhead is uncertain, engineers should **not expand model coverage**. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+============================================================================================
+D2: During a perf-canary new-region rollout or major upgrade, what is the sequence for enabling warning and paging alerts, including the waiting period and approvals?
+Reference facts (evaluation only): deploy with alerts disabled; validate metrics and overhead; enable warning alerts; run 3-7 days and tune thresholds; enable paging after SRE/runtime sign-off
+-- v8_vector: frozen retrieval context --
+Context SHA-256: 14f9671e3ff15cd7900ef941be53a058eb8e21382a72926fdfd7ebf258ebe9c9; source spans: 2; proxy tokens: 3329
+Retrieved parent IDs: dsid_e54ef48bae78474684a957cf613d47d5
+Document recall: 1.000; fact coverage: 5/5; passage coverage: 1/1
+  original prompt:
+  Correctness/completeness: CORRECT/COMPLETE; notes: Completed answer covers the requested facts with source support.
+  Citations: valid; cited IDs: dsid_e54ef48bae78474684a957cf613d47d5
+  Response ID/status/incomplete reason: resp_0f4082ce984cf490016b07c7d7a5a887d28359ee26cc06cc15/completed/None
+  Tokens input/cached/output/reasoning/total: 2968/2965/86/0/3054
+  Latency overall/API: 1.324s/1.3234691999969073s; errors: None
+  Generated answer (verbatim):
+Deploy or upgrade first with alerts disabled, then validate metrics emission and overhead. Enable warning alerts next, and run for 3–7 days, tuning thresholds if needed. Enable paging only after SRE/runtime sign-off for the top models; do not enable paging on the same day as adding a new region. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+  evidence_complete prompt:
+  Correctness/completeness: CORRECT/COMPLETE; notes: Completed answer covers the requested facts with source support.
+  Citations: valid; cited IDs: dsid_e54ef48bae78474684a957cf613d47d5
+  Response ID/status/incomplete reason: resp_0fcbc9a632da715c016b07c7d8f4dc87d2bf3387a329d25e71/completed/None
+  Tokens input/cached/output/reasoning/total: 3027/0/90/0/3117
+  Latency overall/API: 1.123s/1.1226242000120692s; errors: None
+  Generated answer (verbatim):
+Deploy or upgrade perf-canary with alerts disabled (metrics only), then validate metrics emission and overhead. Enable warning alerts next and run for 3–7 days, tuning thresholds if needed. Enable paging only after SRE/runtime sign-off for the top models; do not enable paging on the same day a new region is added. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+-- hybrid_rrf: frozen retrieval context --
+Context SHA-256: 6b4c099270ba00e55ea7462e3b4ffd94b044bf0d6884ef482038cc1379736b30; source spans: 2; proxy tokens: 3329
+Retrieved parent IDs: dsid_e54ef48bae78474684a957cf613d47d5
+Document recall: 1.000; fact coverage: 5/5; passage coverage: 1/1
+  original prompt:
+  Correctness/completeness: CORRECT/COMPLETE; notes: Completed answer covers the requested facts with source support.
+  Citations: valid; cited IDs: dsid_e54ef48bae78474684a957cf613d47d5
+  Response ID/status/incomplete reason: resp_09489026ad1a16ac016b07c7da155887d299f776a134132cfd/completed/None
+  Tokens input/cached/output/reasoning/total: 2968/2965/84/0/3052
+  Latency overall/API: 1.039s/1.039053100044839s; errors: None
+  Generated answer (verbatim):
+Deploy or upgrade with alerts disabled and validate metrics emission and overhead first. Then enable warning alerts and run for 3–7 days, tuning thresholds if needed. Enable paging only after SRE/runtime sign-off for the top models; do not enable paging on the same day a new region is added. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+  evidence_complete prompt:
+  Correctness/completeness: CORRECT/COMPLETE; notes: Completed answer covers the requested facts with source support.
+  Citations: valid; cited IDs: dsid_e54ef48bae78474684a957cf613d47d5
+  Response ID/status/incomplete reason: resp_0ea1671459adfb67016b07c7db1fdc87d2a6934aca034f716e/completed/None
+  Tokens input/cached/output/reasoning/total: 3027/3024/181/0/3208
+  Latency overall/API: 2.155s/2.1545373999979347s; errors: None
+  Generated answer (verbatim):
+For a new region rollout or major upgrade:
+
+1. Deploy or upgrade with alerts disabled (metrics only), then validate metrics emission and overhead. [dsid_e54ef48bae78474684a957cf613d47d5]
+2. Enable warning alerts after validation. [dsid_e54ef48bae78474684a957cf613d47d5]
+3. Run for **3–7 days**, tuning thresholds if needed. [dsid_e54ef48bae78474684a957cf613d47d5]
+4. Enable paging only after **SRE/runtime sign-off for top models**. Do not enable paging on the same day a new region is added. [dsid_e54ef48bae78474684a957cf613d47d5]
+
+The runbook does not specify a separate approval process beyond that sign-off.
+
+============================================================================================
+D3: When a borrower disputes a cross-account GPU burst invoice, which logs should operators use and what is the deadline for a credit or invoice adjustment?
+Reference facts (evaluation only): cost-exporter per-request attribution logs; allocator-audit allocation replay; adjust within 3 business days and notify finance and borrower owner
+-- v8_vector: frozen retrieval context --
+Context SHA-256: 27a2985dfd19e1bb781092eb0d92a7048e7744e5a1c7753e43015b3b9a93773d; source spans: 2; proxy tokens: 4223
+Retrieved parent IDs: dsid_229dd48e9b1d466a81ebaffe3ec84469, dsid_e6e15740b81b46e2914866dbb1ba54e4
+Document recall: 1.000; fact coverage: 3/3; passage coverage: 1/1
+  original prompt:
+  Correctness/completeness: CORRECT/COMPLETE; notes: Completed answer covers the requested facts with source support.
+  Citations: valid; cited IDs: dsid_229dd48e9b1d466a81ebaffe3ec84469
+  Response ID/status/incomplete reason: resp_06fb2c1c0da7c14c016b07c7e0b15487d2b8817bd95546c4d2/completed/None
+  Tokens input/cached/output/reasoning/total: 3913/3910/96/0/4009
+  Latency overall/API: 1.657s/1.6573590000043623s; errors: None
+  Generated answer (verbatim):
+Operators should pull per-request cost attribution logs from **cost-exporter** and, if metering was misattributed, replay allocations from **allocator-audit logs**. [dsid_229dd48e9b1d466a81ebaffe3ec84469] The credit or invoice adjustment is due within **3 business days**. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+
+  evidence_complete prompt:
+  Correctness/completeness: CORRECT/COMPLETE; notes: Completed answer covers the requested facts with source support.
+  Citations: valid; cited IDs: dsid_229dd48e9b1d466a81ebaffe3ec84469
+  Response ID/status/incomplete reason: resp_0b1aacd8a0660650016b07c7df78d487d2b54b3b9361e67797/completed/None
+  Tokens input/cached/output/reasoning/total: 3972/0/86/0/4058
+  Latency overall/API: 1.199s/1.1988247000263073s; errors: None
+  Generated answer (verbatim):
+Operators should pull the per-request cost attribution logs from **cost-exporter**. If the issue is metered misattribution, they should replay allocations from the **allocator-audit logs**. A credit or invoice adjustment is due within **3 business days**, with finance and the borrower owner notified. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+
+-- hybrid_rrf: frozen retrieval context --
+Context SHA-256: f19151d8c5178e592e77a5296b4d01e06fb1f6a0da4a9bf3cfa689812feb1cc0; source spans: 1; proxy tokens: 2397
+Retrieved parent IDs: dsid_229dd48e9b1d466a81ebaffe3ec84469
+Document recall: 1.000; fact coverage: 3/3; passage coverage: 1/1
+  original prompt:
+  Correctness/completeness: CORRECT/COMPLETE; notes: Completed answer covers the requested facts with source support.
+  Citations: valid; cited IDs: dsid_229dd48e9b1d466a81ebaffe3ec84469
+  Response ID/status/incomplete reason: resp_0cb3374aa87c17c5016b07c7de6ce487d283b91651c286520e/completed/None
+  Tokens input/cached/output/reasoning/total: 2236/2233/94/0/2330
+  Latency overall/API: 1.060s/1.060136899992358s; errors: None
+  Generated answer (verbatim):
+Operators should pull the per-request cost attribution logs from cost-exporter; if the issue is metered misattribution, replay allocations from the allocator-audit logs. [dsid_229dd48e9b1d466a81ebaffe3ec84469] A credit or invoice adjustment is due within 3 business days. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+
+  evidence_complete prompt:
+  Correctness/completeness: CORRECT/COMPLETE; notes: Completed answer covers the requested facts with source support.
+  Citations: valid; cited IDs: dsid_229dd48e9b1d466a81ebaffe3ec84469
+  Response ID/status/incomplete reason: resp_085e961ddf18347f016b07c7dd4ae087d29b12eb566aefa298/completed/None
+  Tokens input/cached/output/reasoning/total: 2295/0/101/0/2396
+  Latency overall/API: 1.133s/1.1327820000005886s; errors: None
+  Generated answer (verbatim):
+Operators should pull the per-request cost attribution logs from **cost-exporter**. If the issue is metered misattribution, they should replay allocations from **allocator-audit logs**. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+
+A credit or invoice adjustment should be applied within **3 business days**. [dsid_229dd48e9b1d466a81ebaffe3ec84469]
+
+============================================================================================
+D4: Which vendor security artifacts must be delivered for enterprise onboarding, and how recent must the penetration test be?
+Reference facts (evaluation only): SOC2 Type II or equivalent attestation; executed DPA; penetration-test report or summary from last 12 months, or self-attestation
+-- v8_vector: frozen retrieval context --
+Context SHA-256: 7052d4b2f732be8263a89621ac5c381946d99b3bdb67ce078352fe6252557370; source spans: 1; proxy tokens: 2370
+Retrieved parent IDs: dsid_aeb0022d62bc43beb6549ba92e5655eb
+Document recall: 1.000; fact coverage: 3/3; passage coverage: 1/1
+  original prompt:
+  Correctness/completeness: CORRECT/PARTIAL; notes: Correct SOC 2, DPA, and pen-test window, but omits the source security-gate network diagram, scoped access list, and KMS proof.
+  Citations: valid; cited IDs: dsid_aeb0022d62bc43beb6549ba92e5655eb
+  Response ID/status/incomplete reason: resp_05b052f69f9bdd6b016b07c7e258a487d2b6d118db60a53f7c/completed/None
+  Tokens input/cached/output/reasoning/total: 2227/2224/78/0/2305
+  Latency overall/API: 1.062s/1.0622584000229836s; errors: None
+  Generated answer (verbatim):
+Required vendor security artifacts include a SOC 2 Type II report or equivalent attestation (if applicable), an executed DPA with required clauses, and a penetration-test report or summary—or vendor self-attestation. The penetration test must be from the last 12 months. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+
+  evidence_complete prompt:
+  Correctness/completeness: CORRECT/COMPLETE; notes: Completed answer covers the requested facts with source support.
+  Citations: valid; cited IDs: dsid_aeb0022d62bc43beb6549ba92e5655eb
+  Response ID/status/incomplete reason: resp_0bc6d8bd185a624f016b07c7e366c087d2b3cf9d29c07789bf/completed/None
+  Tokens input/cached/output/reasoning/total: 2286/0/221/0/2507
+  Latency overall/API: 1.787s/1.7868410000228323s; errors: None
+  Generated answer (verbatim):
+Required vendor security artifacts include:
+
+- A SOC 2 Type II report or equivalent attestation, if applicable. The playbook also accepts an equivalent attestation such as ISO 27001, or a documented compensating-control plan with Security risk acceptance. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- An executed data processing agreement (DPA) with the required clauses. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+- A penetration-test report or summary from the last 12 months, or a vendor self-attestation. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+
+The security gate also requires a network diagram showing peering and ingress/egress flows, an access list documenting credentials and service accounts with scope, TTL, and approvals, and KMS integration documentation with a sample encrypt/decrypt workflow. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+
+-- hybrid_rrf: frozen retrieval context --
+Context SHA-256: ce7f048396247f42bfe84c7657c2407a8bdf7499cc5ca0a4b34354bf0b923b9e; source spans: 1; proxy tokens: 2370
+Retrieved parent IDs: dsid_aeb0022d62bc43beb6549ba92e5655eb
+Document recall: 1.000; fact coverage: 3/3; passage coverage: 1/1
+  original prompt:
+  Correctness/completeness: CORRECT/PARTIAL; notes: Correct SOC 2, DPA, and pen-test window, but omits the source security-gate network diagram, scoped access list, and KMS proof.
+  Citations: valid; cited IDs: dsid_aeb0022d62bc43beb6549ba92e5655eb
+  Response ID/status/incomplete reason: resp_07e557f6c5beb7c5016b07c7e533e487d2b329e9155d99446e/completed/None
+  Tokens input/cached/output/reasoning/total: 2227/2224/78/0/2305
+  Latency overall/API: 0.963s/0.9631198999704793s; errors: None
+  Generated answer (verbatim):
+Required vendor security artifacts include a SOC 2 Type II report or equivalent attestation (if applicable), an executed DPA with required clauses, and a penetration-test report or summary—or vendor self-attestation. The penetration test must be from the last 12 months. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+
+  evidence_complete prompt:
+  Correctness/completeness: CORRECT/COMPLETE; notes: Completed answer covers the requested facts with source support.
+  Citations: valid; cited IDs: dsid_aeb0022d62bc43beb6549ba92e5655eb
+  Response ID/status/incomplete reason: resp_0ba99e2d4ff11fb8016b07c7e62ea087d29be78b3993dfffc4/completed/None
+  Tokens input/cached/output/reasoning/total: 2286/2283/163/0/2449
+  Latency overall/API: 1.633s/1.6331968999584205s; errors: None
+  Generated answer (verbatim):
+The vendor must deliver:
+
+- A SOC 2 Type II report or equivalent attestation, if applicable.
+- An executed data processing agreement (DPA) with required clauses.
+- A penetration-test report or summary from the last 12 months, or a vendor self-attestation. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+
+The playbook also lists required security-gate evidence: the vendor attestation, the signed DPA stored in the contract binder, a network diagram showing peering and ingress/egress flow, an access list with credential scope and approvals, and KMS integration documentation with a sample encrypt/decrypt workflow. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+
+============================================================================================
+D5: What conditions trigger immediate rollback of a third-party vendor cutover, and which teams take the first actions?
+Reference facts (evaluation only): sustained error above 2% for 10 minutes; p95 latency above 2x baseline for 10 minutes; data leakage or unauthorized access; CSM, Onboarding Eng, SRE, and Security actions
+-- v8_vector: frozen retrieval context --
+Context SHA-256: 75b053bc55d652640a28f33d0573ad2687bb2952ae0e226f85ba4b3628ad6700; source spans: 5; proxy tokens: 5963
+Retrieved parent IDs: dsid_aeb0022d62bc43beb6549ba92e5655eb, dsid_fe07ec3d8dde49efae487e6fadc66a77, dsid_acee689605e347beb279ea050e9be1db, dsid_fef4af870c504a648ecce14b43b4bc58, dsid_405c9c32d0f34f998276f1a84f720fd4
+Document recall: 1.000; fact coverage: 4/4; passage coverage: 1/1
+  original prompt:
+  Correctness/completeness: CORRECT/COMPLETE; notes: Completed answer covers the requested facts with source support.
+  Citations: valid; cited IDs: dsid_aeb0022d62bc43beb6549ba92e5655eb
+  Response ID/status/incomplete reason: resp_060b1ba9c11d42e4016b07c7ed3c0487d291968383468f805a/completed/None
+  Tokens input/cached/output/reasoning/total: 5535/5532/147/0/5682
+  Latency overall/API: 1.798s/1.7978683999972418s; errors: None
+  Generated answer (verbatim):
+Immediate rollback is triggered by any of these conditions: sustained error rate above 2% p95 for 10 consecutive minutes, latency p95 above 2× baseline for 10 consecutive minutes, or evidence of data leakage or unauthorized access. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+
+First, the CSM alerts stakeholders and opens an incident. Then Onboarding Engineering switches routing back to the previous integration (or blocks the vendor’s egress IPs); SRE verifies the rollback and runs smoke tests; Security starts a focused log and access audit. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+
+  evidence_complete prompt:
+  Correctness/completeness: CORRECT/COMPLETE; notes: Completed answer covers the requested facts with source support.
+  Citations: valid; cited IDs: dsid_aeb0022d62bc43beb6549ba92e5655eb
+  Response ID/status/incomplete reason: resp_0a30956a28c0f69d016b07c7eb7b8487d29c6694b87a94f1c1/completed/None
+  Tokens input/cached/output/reasoning/total: 5594/0/156/0/5750
+  Latency overall/API: 1.743s/1.7428774999571033s; errors: None
+  Generated answer (verbatim):
+Immediate rollback is triggered by any of these conditions:
+
+- Sustained error rate above 2% at p95 for 10 consecutive minutes.
+- p95 latency above 2× baseline for 10 consecutive minutes.
+- Evidence of data leakage or unauthorized access. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+
+First actions: the CSM alerts stakeholders and opens an incident in the tracker; then Onboarding Engineering switches routing back to the previous integration—or blocks the vendor’s egress IPs. SRE verifies the route rollback and runs smoke tests, while Security starts a focused log and access audit. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+
+-- hybrid_rrf: frozen retrieval context --
+Context SHA-256: 2a01f563b7fd522af255bc37a894a21416cf24db52c7e80873238b7ac893533c; source spans: 4; proxy tokens: 5943
+Retrieved parent IDs: dsid_aeb0022d62bc43beb6549ba92e5655eb, dsid_002e05d1122b4533be3ef4375b6b16ef, dsid_5094ef74d2e249919de1aa6db7c5d0e7, dsid_fe07ec3d8dde49efae487e6fadc66a77
+Document recall: 1.000; fact coverage: 4/4; passage coverage: 1/1
+  original prompt:
+  Correctness/completeness: CORRECT/COMPLETE; notes: Completed answer covers the requested facts with source support.
+  Citations: valid; cited IDs: dsid_aeb0022d62bc43beb6549ba92e5655eb
+  Response ID/status/incomplete reason: resp_0693f0374478ba5c016b07c7e9a9c087d29a05b23825e3e486/completed/None
+  Tokens input/cached/output/reasoning/total: 5497/5494/160/0/5657
+  Latency overall/API: 1.818s/1.8178082999656908s; errors: None
+  Generated answer (verbatim):
+For a third-party vendor cutover, initiate rollback if any of these occur: sustained p95 error rate above 2% for 10 consecutive minutes, p95 latency above 2× baseline for 10 consecutive minutes, or evidence of data leakage or unauthorized access. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+
+The first actions are: the CSM alerts stakeholders and opens an incident in the tracker; then Onboarding Engineering switches routing back to the previous integration or blocks the vendor’s egress IPs. SRE verifies the route rollback and runs smoke tests, while Security starts a focused log and access audit. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+
+  evidence_complete prompt:
+  Correctness/completeness: CORRECT/COMPLETE; notes: Completed answer covers the requested facts with source support.
+  Citations: valid; cited IDs: dsid_aeb0022d62bc43beb6549ba92e5655eb
+  Response ID/status/incomplete reason: resp_075278329317a3cc016b07c7e7cc6c87d2b4509f8058ac109b/completed/None
+  Tokens input/cached/output/reasoning/total: 5556/0/185/0/5741
+  Latency overall/API: 1.860s/1.8596553000388667s; errors: None
+  Generated answer (verbatim):
+Immediate rollback of a third-party vendor cutover is triggered by any of these conditions:
+
+- Sustained error rate above 2% p95 for 10 consecutive minutes.
+- p95 latency above twice the baseline for 10 consecutive minutes.
+- Evidence of data leakage or unauthorized access. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+
+First actions in the rollback procedure are:
+
+1. **Customer Success Manager (CSM):** alert stakeholders and open an incident in the tracker.
+2. **Onboarding Engineering:** switch routing back to the previous integration, or block the vendor’s egress IPs.
+3. **SRE:** verify the route rollback and run smoke tests.
+4. **Security:** begin a focused log and access audit. [dsid_aeb0022d62bc43beb6549ba92e5655eb]
+
+============================================================================================
+H1: For Rivermark Finance's proposed Private deployment, what data residency, KMS, and audit-export conditions must be met?
+Reference facts (evaluation only): inference stays in customer AWS VPC; customer-managed CMKs/HSM preferred; Splunk SIEM audit export with request correlation
+-- v8_vector: frozen retrieval context --
+Context SHA-256: 75464f32c145af65db43ac182bea166223ed125e8a3f18065858a83398093795; source spans: 5; proxy tokens: 5967
+Retrieved parent IDs: dsid_59980f36350c4c89909a1375da7a720d, dsid_0000f71c55b246a198703515a05074bf, dsid_e9c44ee08694436293ffedccf70f494f, dsid_b4f019943d6346e1a98f2856713ff60a
+Document recall: 1.000; fact coverage: 3/3; passage coverage: 1/1
+  original prompt:
+  Correctness/completeness: CORRECT/COMPLETE; notes: Completed answer covers the requested facts with source support.
+  Citations: valid; cited IDs: dsid_59980f36350c4c89909a1375da7a720d
+  Response ID/status/incomplete reason: resp_041719c8cb6508ec016b07c7ef06dc87d2a7da76766261aec2/completed/None
+  Tokens input/cached/output/reasoning/total: 5641/5638/194/0/5835
+  Latency overall/API: 1.964s/1.9639703999855556s; errors: None
+  Generated answer (verbatim):
+- **Data residency:** All inference data must remain inside Rivermark’s AWS account/VPC and must never traverse the public internet. [dsid_59980f36350c4c89909a1375da7a720d]
+- **KMS:** Customer-managed CMKs are mandatory, with HSM-backed keys preferred. The team must verify that Rivermark’s single-CMK requirement and limited rotation windows are compatible with the private deployment’s session-key wrapping flow. [dsid_59980f36350c4c89909a1375da7a720d]
+- **Audit export:** Audit logs must be exportable to Rivermark’s Splunk SIEM, with token-level mapping and a request ID that can be correlated across logs. The ingestion format or delivery path still needs confirmation. [dsid_59980f36350c4c89909a1375da7a720d]
+
+  evidence_complete prompt:
+  Correctness/completeness: CORRECT/COMPLETE; notes: Completed answer covers the requested facts with source support.
+  Citations: valid; cited IDs: dsid_59980f36350c4c89909a1375da7a720d
+  Response ID/status/incomplete reason: resp_079981dd6f01cc1d016b07c7f0fd5887d2bea838679a9b3529/completed/None
+  Tokens input/cached/output/reasoning/total: 5700/0/294/0/5994
+  Latency overall/API: 2.718s/2.7178808000171557s; errors: None
+  Generated answer (verbatim):
+For Rivermark’s proposed Private deployment:
+
+- **Data residency:** All inference data must remain inside Rivermark’s AWS account/VPC and must never traverse the public internet. [dsid_59980f36350c4c89909a1375da7a720d]
+- **KMS:** Customer-managed CMKs are mandatory, with HSM-backed keys preferred. Redwood must verify that its private-deployment key-wrapping flow is compatible with Rivermark’s single-CMK requirement and limited rotation windows; the current flow re-wraps session keys with a transient key. [dsid_59980f36350c4c89909a1375da7a720d]
+- **Audit export:** Audit logs must be exportable to Rivermark’s Splunk SIEM, with token-level mapping correlated to request IDs. The deployment must expose token-level metrics and produce a joinable `request_id` in logs. [dsid_59980f36350c4c89909a1375da7a720d]
+
+The documents do not establish whether the existing key-wrapping design can meet Rivermark’s CMK and rotation constraints, or whether Splunk will accept the proposed JSON/custom fields versus requiring a JMS-to-S3 path; those details remain to be confirmed. [dsid_59980f36350c4c89909a1375da7a720d]
+
+-- hybrid_rrf: frozen retrieval context --
+Context SHA-256: 4a075883039b48b9264facb6e69692dd52fea3180d8bdc050edf3536a829cbd8; source spans: 5; proxy tokens: 5994
+Retrieved parent IDs: dsid_59980f36350c4c89909a1375da7a720d, dsid_0000f71c55b246a198703515a05074bf, dsid_b4f019943d6346e1a98f2856713ff60a
+Document recall: 1.000; fact coverage: 3/3; passage coverage: 1/1
+  original prompt:
+  Correctness/completeness: CORRECT/COMPLETE; notes: Completed answer covers the requested facts with source support.
+  Citations: valid; cited IDs: dsid_59980f36350c4c89909a1375da7a720d
+  Response ID/status/incomplete reason: resp_03054706c7fdc432016b07c7f3cee087d2b37270cedf243c49/completed/None
+  Tokens input/cached/output/reasoning/total: 5759/5756/260/0/6019
+  Latency overall/API: 2.734s/2.7335313000367023s; errors: None
+  Generated answer (verbatim):
+- **Data residency:** All inference data must remain inside Rivermark’s AWS account/VPC and must never traverse the public internet. The deployment’s networking choice—VPC peering or PrivateLink—still needs confirmation; peering may constrain control-plane metrics collection. [dsid_59980f36350c4c89909a1375da7a720d]
+- **KMS:** Customer-managed CMKs are mandatory, with HSM-backed keys preferred. The team must verify that Rivermark’s requested single CMK and limited rotation windows are compatible with Redwood’s private-deployment key-wrapping flow, which currently re-wraps session keys with a transient key. Rivermark was asked to provide its CMK ARN and rotation policy. [dsid_59980f36350c4c89909a1375da7a720d]
+- **Audit export:** Logs must be exportable to Rivermark’s Splunk SIEM, with token-level mapping and a joinable request ID for correlation. The team still needs to confirm whether Splunk can ingest JSON with custom fields or whether another delivery path is required. [dsid_59980f36350c4c89909a1375da7a720d]
+
+  evidence_complete prompt:
+  Correctness/completeness: CORRECT/COMPLETE; notes: Completed answer covers the requested facts with source support.
+  Citations: valid; cited IDs: dsid_59980f36350c4c89909a1375da7a720d
+  Response ID/status/incomplete reason: resp_0a2355cb01a42119016b07c7f6754c87d29b505a967c9546d0/completed/None
+  Tokens input/cached/output/reasoning/total: 5818/0/363/0/6181
+  Latency overall/API: 2.971s/2.9704905999824405s; errors: None
+  Generated answer (verbatim):
+For Rivermark Finance’s proposed Private deployment, the documented conditions are:
+
+- **Data residency and network boundary:** All inference data must stay inside Rivermark’s AWS account/VPC and must never traverse the public internet. Rivermark is considering on-prem or VPC Private deployment, but the stated boundary requirement is its VPC. [dsid_59980f36350c4c89909a1375da7a720d]
+- **KMS:** KMS integration is mandatory, using customer-managed CMKs; HSM-backed keys are preferred. Rivermark also requires a single CMK with limited rotation windows, so compatibility with Redwood’s private-deployment key-wrapping flow—which re-wraps session keys with a transient key—must be confirmed. The CMK ARN and rotation-window policy were requested, and validating the KMS flow is an action item. [dsid_59980f36350c4c89909a1375da7a720d]
+- **Audit export:** Audit logs must be exportable to Rivermark’s Splunk SIEM, with token-level mapping correlated to request IDs. The deployment must expose token-level metrics and provide a joinable `request_id` in logs. Whether Splunk accepts JSON with custom fields or requires a JMS-to-S3 delivery path remains to be confirmed. [dsid_59980f36350c4c89909a1375da7a720d]
+
+The documents do not establish that the single-CMK rotation requirement is compatible with Redwood’s current key-wrapping strategy, or which Splunk delivery format Rivermark will use; both remain unresolved. [dsid_59980f36350c4c89909a1375da7a720d]
+
+============================================================================================
+H2: How does ToolCallContext keep parallel tool results in deterministic order and make retries idempotent?
+Reference facts (evaluation only): stable injection indices; idempotency tokens across retries; request ID plus invocation ordinal by default
+-- v8_vector: frozen retrieval context --
+Context SHA-256: d739c183a534693b0368991fb342b1fd1d4dc5e7d0283554c635ce1063cb3246; source spans: 4; proxy tokens: 5884
+Retrieved parent IDs: dsid_a1a2c468352246528831a2934006babd, dsid_3ad691e18be849d897506f5276c24a75, dsid_a1d8ea3adc68431ebd90cc40a51b5627
+Document recall: 1.000; fact coverage: 3/3; passage coverage: 1/1
+  original prompt:
+  Correctness/completeness: CORRECT/COMPLETE; notes: Completed answer covers the requested facts with source support.
+  Citations: valid; cited IDs: dsid_a1a2c468352246528831a2934006babd
+  Response ID/status/incomplete reason: resp_05455e2277967344016b07c7ff2dc087d2a1dd632f8c7c1b9a/completed/None
+  Tokens input/cached/output/reasoning/total: 5137/5134/126/0/5263
+  Latency overall/API: 1.521s/1.5211982999462634s; errors: None
+  Generated answer (verbatim):
+ToolCallContext assigns each tool invocation an injection index based on invocation order. Independent calls can run in parallel, while results are injected into the assistant output in that stable order. [dsid_a1a2c468352246528831a2934006babd]
+
+For retries, it attaches a deterministic idempotency token derived by default from the request ID and invocation ordinal. Adapters can override the token when they need a sticky deduplication key; the adapter contract is optional and backward compatible. [dsid_a1a2c468352246528831a2934006babd]
+
+  evidence_complete prompt:
+  Correctness/completeness: CORRECT/COMPLETE; notes: Completed answer covers the requested facts with source support.
+  Citations: valid; cited IDs: dsid_a1a2c468352246528831a2934006babd
+  Response ID/status/incomplete reason: resp_00888af931f49c53016b07c7fd186087d29c858c2fc474a204/completed/None
+  Tokens input/cached/output/reasoning/total: 5196/5193/211/0/5407
+  Latency overall/API: 2.068s/2.0676497999811545s; errors: None
+  Generated answer (verbatim):
+`ToolCallContext` is a per-request runtime context that tracks invocation order and assigns deterministic injection indices. Independent calls may execute in parallel, while their results are injected into the assistant output in a stable order. [dsid_a1a2c468352246528831a2934006babd]
+
+For retries, the runtime attaches a token with deterministic semantics. By default, it is derived from the request ID and invocation ordinal; an adapter may override it with an explicit token for a sticky deduplication key. Adapters can use the token for best-effort deduplication of side effects, and support for it is optional and backward compatible. [dsid_a1a2c468352246528831a2934006babd]
+
+The documents do not specify the exact algorithm for ordering results beyond tracking invocation order and using injection indices, nor do they guarantee deduplication if an adapter does not implement it. [dsid_a1a2c468352246528831a2934006babd]
+
+-- hybrid_rrf: frozen retrieval context --
+Context SHA-256: 625590b17af86ee36535fa101d049e9751a0a098ca42b24f00e6aff7b9719747; source spans: 4; proxy tokens: 5884
+Retrieved parent IDs: dsid_a1a2c468352246528831a2934006babd, dsid_3ad691e18be849d897506f5276c24a75, dsid_a1d8ea3adc68431ebd90cc40a51b5627
+Document recall: 1.000; fact coverage: 3/3; passage coverage: 1/1
+  original prompt:
+  Correctness/completeness: CORRECT/COMPLETE; notes: Completed answer covers the requested facts with source support.
+  Citations: valid; cited IDs: dsid_a1a2c468352246528831a2934006babd
+  Response ID/status/incomplete reason: resp_08bdafab31421995016b07c7fb52e487d2980af2b3d3c3d99a/completed/None
+  Tokens input/cached/output/reasoning/total: 5137/5134/125/0/5262
+  Latency overall/API: 1.791s/1.7906558000249788s; errors: None
+  Generated answer (verbatim):
+ToolCallContext assigns each invocation a stable injection index based on invocation order, so parallel calls can execute independently while results are injected into the assistant output in that deterministic order. [dsid_a1a2c468352246528831a2934006babd]
+
+For retry idempotency, it attaches a deterministic token derived by default from the request ID and invocation ordinal. Adapters may override that token when they need a sticky deduplication key; the adapter contract is optional and backward compatible. [dsid_a1a2c468352246528831a2934006babd]
+
+  evidence_complete prompt:
+  Correctness/completeness: CORRECT/COMPLETE; notes: Completed answer covers the requested facts with source support.
+  Citations: valid; cited IDs: dsid_a1a2c468352246528831a2934006babd
+  Response ID/status/incomplete reason: resp_0d764079b6da83d9016b07c7f96dd087d299b39b42df43a55b/completed/None
+  Tokens input/cached/output/reasoning/total: 5196/0/167/0/5363
+  Latency overall/API: 1.881s/1.8804701000335626s; errors: None
+  Generated answer (verbatim):
+`ToolCallContext` tracks each tool invocation’s order and assigns deterministic injection indices. Independent calls can execute in parallel, but their results are injected into the assistant output in the recorded stable order. [dsid_a1a2c468352246528831a2934006babd]
+
+For retries, the runtime attaches a token with deterministic semantics. By default, it derives the token from the request ID and invocation ordinal; an adapter may override it with an explicit token for a sticky deduplication key. The adapter’s deduplication contract is optional and backward compatible. [dsid_a1a2c468352246528831a2934006babd]
+
+The documents do not specify further details about how tokens are stored or how the runtime handles duplicate side effects, so those details are unsupported.
+
+============================================================================================
+H3: In a Private deployment upgrade, what should an operator check when authzMapper preflight reports prefixlist-empty?
+Reference facts (evaluation only): run installer upgrade preflight; provide nonempty required egress CIDR prefix list; KMS key ARN for authzMapper
+-- v8_vector: frozen retrieval context --
+Context SHA-256: 3f1d096bcc7c31dd7907b8490bbeeefd0c1dcf001c4b89207c621182052369fd; source spans: 3; proxy tokens: 4546
+Retrieved parent IDs: dsid_5547a7e1a4ea4bea84a40c78749d111d, dsid_002e05d1122b4533be3ef4375b6b16ef, dsid_cd46e89bb40a4dd7b243aabf43c98086
+Document recall: 1.000; fact coverage: 3/3; passage coverage: 1/1
+  original prompt:
+  Correctness/completeness: CORRECT/PARTIAL; notes: Correctly remediates the empty egress CIDR prefix list and reruns preflight, but omits the authzMapper KMS key ARN condition present in the source.
+  Citations: valid; cited IDs: dsid_5547a7e1a4ea4bea84a40c78749d111d
+  Response ID/status/incomplete reason: resp_005c96e690a25814016b07c800b37c87d28b79ce81c9f19bb2/completed/None
+  Tokens input/cached/output/reasoning/total: 4144/4141/76/0/4220
+  Latency overall/API: 1.142s/1.1423541000112891s; errors: None
+  Generated answer (verbatim):
+Check that the required egress CIDR set is present in the configured prefix-list, and add the missing entries by following the remediation steps in the egress-and-peering documentation. Then rerun the installer preflight before applying Terraform. [dsid_5547a7e1a4ea4bea84a40c78749d111d]
+
+  evidence_complete prompt:
+  Correctness/completeness: CORRECT/PARTIAL; notes: Correctly remediates the empty egress CIDR prefix list and reruns preflight, but omits the authzMapper KMS key ARN condition present in the source.
+  Citations: valid; cited IDs: dsid_5547a7e1a4ea4bea84a40c78749d111d
+  Response ID/status/incomplete reason: resp_076664bf24e39ce9016b07c801dbe887d2b1fb936a9635c774/completed/None
+  Tokens input/cached/output/reasoning/total: 4203/0/73/0/4276
+  Latency overall/API: 1.183s/1.1826960999751464s; errors: None
+  Generated answer (verbatim):
+Check that the required egress CIDR set is present in the prefix-list, then follow the remediation steps in the egress-and-peering documentation to add it. The installer preflight should be run before applying Terraform. [dsid_5547a7e1a4ea4bea84a40c78749d111d]
+
+-- hybrid_rrf: frozen retrieval context --
+Context SHA-256: 331fed719034ca812a626dccb8f31c6eb914e1028f2ca5cd5cc7ca0fd0655333; source spans: 4; proxy tokens: 5905
+Retrieved parent IDs: dsid_002e05d1122b4533be3ef4375b6b16ef, dsid_5547a7e1a4ea4bea84a40c78749d111d, dsid_5094ef74d2e249919de1aa6db7c5d0e7
+Document recall: 1.000; fact coverage: 3/3; passage coverage: 1/1
+  original prompt:
+  Correctness/completeness: CORRECT/PARTIAL; notes: Correctly remediates the empty egress CIDR prefix list and reruns preflight, but omits the authzMapper KMS key ARN condition present in the source.
+  Citations: valid; cited IDs: dsid_5547a7e1a4ea4bea84a40c78749d111d
+  Response ID/status/incomplete reason: resp_0437fcea72bfe006016b07c80309b087d28912bac93283049e/completed/None
+  Tokens input/cached/output/reasoning/total: 5453/5450/83/0/5536
+  Latency overall/API: 1.640s/1.6395653000217862s; errors: None
+  Generated answer (verbatim):
+Check the control-plane egress prefix-list configuration and add the required egress CIDR set. The `prefixlist-empty` error means the prefix-list is empty; the preflight fails with remediation guidance, so resolve it and rerun preflight before applying the upgrade. [dsid_5547a7e1a4ea4bea84a40c78749d111d]
+
+  evidence_complete prompt:
+  Correctness/completeness: CORRECT/COMPLETE; notes: Covers prefix-list remediation and the authzMapper KMS key ARN condition.
+  Citations: valid; cited IDs: dsid_5547a7e1a4ea4bea84a40c78749d111d
+  Response ID/status/incomplete reason: resp_057614a1eb1e295d016b07c804ab5c87d29b17026973fe54ef/completed/None
+  Tokens input/cached/output/reasoning/total: 5512/0/105/0/5617
+  Latency overall/API: 1.460s/1.4595543000032194s; errors: None
+  Generated answer (verbatim):
+Check the control-plane egress prefix-list configuration and add the required egress CIDR set; an empty prefix-list causes preflight to fail with remediation guidance. [dsid_5547a7e1a4ea4bea84a40c78749d111d]
+
+If authzMapper is enabled, also confirm its KMS key ARN is provided in secrets. [dsid_5547a7e1a4ea4bea84a40c78749d111d]
+
+============================================================================================
+H4: What hosted latency, first-token streaming, and throughput targets did VeridianHealth set for its PoC?
+Reference facts (evaluation only): p95 <=120ms and p99 <=350ms E2E; first token under 100ms at up to 40 streams; 120 QPS peak and 60 sustained
+-- v8_vector: frozen retrieval context --
+Context SHA-256: 740de7e736dfbf21ec74debce8178fcfa12befc0f04bec7bdc643b429cd538c0; source spans: 3; proxy tokens: 5344
+Retrieved parent IDs: dsid_6663df1540764ec6b409d936aef40c0f, dsid_ed960359e80441f1be4e6ecc018483ea
+Document recall: 1.000; fact coverage: 4/4; passage coverage: 1/1
+  original prompt:
+  Correctness/completeness: CORRECT/COMPLETE; notes: Completed answer covers the requested facts with source support.
+  Citations: valid; cited IDs: dsid_6663df1540764ec6b409d936aef40c0f
+  Response ID/status/incomplete reason: resp_0692730b5aa13c5f016b07c80bda4087d287768da8f8773c2b/completed/None
+  Tokens input/cached/output/reasoning/total: 4739/4736/133/0/4872
+  Latency overall/API: 1.584s/1.583816900034435s; errors: None
+  Generated answer (verbatim):
+VeridianHealth’s PoC targets were **full end-to-end latency of p95 ≤120 ms and p99 ≤350 ms** for 16-token text responses under steady-state load. For streaming, it wanted **first token in under 100 ms** at up to 40 concurrent streams; Redwood clarified this assumes network RTT below 40 ms, with any additional RTT added to expectations. Throughput was **about 120 QPS peak and 60 sustained**, with bursts to **300 QPS for short windows**. [dsid_6663df1540764ec6b409d936aef40c0f]
+
+  evidence_complete prompt:
+  Correctness/completeness: CORRECT/COMPLETE; notes: Completed answer covers the requested facts with source support.
+  Citations: valid; cited IDs: dsid_6663df1540764ec6b409d936aef40c0f
+  Response ID/status/incomplete reason: resp_02c80b299c9f79d2016b07c809911487d295238b3833ab4fd3/completed/None
+  Tokens input/cached/output/reasoning/total: 4798/0/256/0/5054
+  Latency overall/API: 2.296s/2.2957744000013918s; errors: None
+  Generated answer (verbatim):
+VeridianHealth’s proposed PoC targets were:
+
+- **End-to-end latency:** p95 ≤ 120 ms and p99 ≤ 350 ms for text generation with 16-token responses under its steady-state profile. These targets include TLS termination at Veridian’s edge and app-layer processing; Veridian said its app adds about 20–30 ms on average. [dsid_6663df1540764ec6b409d936aef40c0f]
+- **Streaming first token:** under 100 ms, measured from HTTP upgrade to first byte, at up to 40 concurrent active streams. The expectation assumes network RTT below 40 ms; any additional RTT would be added to the expectation. [dsid_6663df1540764ec6b409d936aef40c0f]
+- **Throughput:** about 120 QPS peak and 60 QPS sustained, with bursts to 300 QPS for short windows. The PoC run checklist specified a 30-minute burst test at 300 QPS and steady traffic at 60 QPS with 40 concurrent streaming channels. [dsid_6663df1540764ec6b409d936aef40c0f]
+
+-- hybrid_rrf: frozen retrieval context --
+Context SHA-256: 36deaa2c09621ad741666f12d7e88f20bf61e798ca04beb686818c54d3bdedbc; source spans: 3; proxy tokens: 5344
+Retrieved parent IDs: dsid_ed960359e80441f1be4e6ecc018483ea, dsid_6663df1540764ec6b409d936aef40c0f
+Document recall: 1.000; fact coverage: 4/4; passage coverage: 1/1
+  original prompt:
+  Correctness/completeness: CORRECT/COMPLETE; notes: Completed answer covers the requested facts with source support.
+  Citations: valid; cited IDs: dsid_6663df1540764ec6b409d936aef40c0f
+  Response ID/status/incomplete reason: resp_09f829f8f4ed59da016b07c80809ac87d29c50f42d99479a69/completed/None
+  Tokens input/cached/output/reasoning/total: 4739/4736/126/0/4865
+  Latency overall/API: 1.525s/1.5254065999761224s; errors: None
+  Generated answer (verbatim):
+VeridianHealth’s PoC targets were **full end-to-end latency of p95 ≤120 ms and p99 ≤350 ms** for 16-token responses under steady-state traffic. For streaming, it wanted **first token under 100 ms** at up to 40 concurrent streams; Redwood noted that this assumed network RTT below 40 ms. Throughput assumptions were **60 sustained QPS, about 120 QPS peak, and bursts to 300 QPS** for short periods. [dsid_6663df1540764ec6b409d936aef40c0f]
+
+  evidence_complete prompt:
+  Correctness/completeness: CORRECT/COMPLETE; notes: Completed answer covers the requested facts with source support.
+  Citations: valid; cited IDs: dsid_6663df1540764ec6b409d936aef40c0f
+  Response ID/status/incomplete reason: resp_01bd633235c8276d016b07c806258c87d2ba15cfa52b2548ec/completed/None
+  Tokens input/cached/output/reasoning/total: 4798/0/218/0/5016
+  Latency overall/API: 1.885s/1.8845764999859966s; errors: None
+  Generated answer (verbatim):
+Veridian Health’s PoC targets were:
+
+- **End-to-end latency:** p95 ≤ 120 ms and p99 ≤ 350 ms for 16-token text responses under the steady-state profile. These targets include TLS termination and app-layer processing. [dsid_6663df1540764ec6b409d936aef40c0f]
+- **Streaming first token:** under 100 ms, measured from HTTP upgrade to first byte, for up to 40 concurrent active streams. The expectation assumes network RTT under 40 ms; higher RTT adds to the expected latency. [dsid_6663df1540764ec6b409d936aef40c0f]
+- **Throughput:** 60 QPS sustained, about 120 QPS at baseline peak, and bursts up to 300 QPS for short windows. The PoC plan specified a 30-minute burst at 300 QPS. [dsid_6663df1540764ec6b409d936aef40c0f]
+
+============================================================================================
+H5: For BetaAnalytics' Go SDK embedding dimension_mismatch, what caused the issue and what temporary workaround was recommended?
+Reference facts (evaluation only): 1536-dimensional precomputed vector versus 2048 model; float32 serialization issue; explicit JSON number arrays or recompute with current model
+-- v8_vector: frozen retrieval context --
+Context SHA-256: cbee9bef2a760d7832be873ddee8e53ea3aaa1fe4f9443d6f571ee788febda05; source spans: 2; proxy tokens: 3029
+Retrieved parent IDs: dsid_4c2d42d2b7364b5daff0dc978fb50f56, dsid_f347d71d420b401c8e60db9f57cce018
+Document recall: 1.000; fact coverage: 4/4; passage coverage: 1/1
+  original prompt:
+  Correctness/completeness: CORRECT/COMPLETE; notes: Correct Go SDK cause and workaround; code slice syntax is ignored and complete document citations validate.
+  Citations: valid; cited IDs: dsid_4c2d42d2b7364b5daff0dc978fb50f56
+  Response ID/status/incomplete reason: resp_06382b66bd82541d016b07c80d713487d299498f11dadcf471/completed/None
+  Tokens input/cached/output/reasoning/total: 2691/2688/194/0/2885
+  Latency overall/API: 1.779s/1.779116299992893s; errors: None
+  Generated answer (verbatim):
+The Go SDK serialized the customer’s `[]float32` precomputed vector as a base64 binary blob rather than a JSON number array. In mixed text-and-vector batches, the server’s fallback decoding could misinterpret the blob and infer the wrong dimension. The vector itself was also 1536-dimensional, while `redwood-embed-pro-v3` expected 2048, so it was incompatible with that model. [dsid_4c2d42d2b7364b5daff0dc978fb50f56]
+
+The temporary workaround was to send precomputed vectors as explicit JSON arrays of numbers—convert `[]float32` to `[]float64` or `[]interface{}` before calling `Create`—or recompute them with `redwood-embed-pro-v3`. [dsid_4c2d42d2b7364b5daff0dc978fb50f56]
+
+  evidence_complete prompt:
+  Correctness/completeness: CORRECT/COMPLETE; notes: Correct Go SDK cause and workaround; code slice syntax is ignored and complete document citations validate.
+  Citations: valid; cited IDs: dsid_4c2d42d2b7364b5daff0dc978fb50f56
+  Response ID/status/incomplete reason: resp_0d76d1edec91c697016b07c80f3e1087d2b4681000ec290de4/completed/None
+  Tokens input/cached/output/reasoning/total: 2750/0/199/0/2949
+  Latency overall/API: 1.735s/1.7345287000061944s; errors: None
+  Generated answer (verbatim):
+BetaAnalytics’ `[]float32` precomputed vector was encoded by the Go SDK as a base64 blob with a `__type` marker. In the mixed batch, the server’s fallback could decode that blob with the wrong numeric type, and the vector was also 1536-dimensional while `redwood-embed-pro-v3` expected 2048. The batch fast path lacked pre-validation, which could also cause failures under load. [dsid_4c2d42d2b7364b5daff0dc978fb50f56]
+
+The temporary workaround was to send precomputed vectors as explicit JSON arrays of numbers—convert `[]float32` to `[]float64` or `[]interface{}` before calling `Create`—or recompute them with `redwood-embed-pro-v3`. [dsid_4c2d42d2b7364b5daff0dc978fb50f56]
+
+-- hybrid_rrf: frozen retrieval context --
+Context SHA-256: f41f83792f8960bd9d5bfb74d67707a4b805a68df63f413b2467bd1ce9c096eb; source spans: 2; proxy tokens: 3743
+Retrieved parent IDs: dsid_4c2d42d2b7364b5daff0dc978fb50f56, dsid_0a7fb946ea634e1583cc85aac15a5016
+Document recall: 1.000; fact coverage: 4/4; passage coverage: 1/1
+  original prompt:
+  Correctness/completeness: CORRECT/COMPLETE; notes: Correct Go SDK cause and workaround; code slice syntax is ignored and complete document citations validate.
+  Citations: valid; cited IDs: dsid_4c2d42d2b7364b5daff0dc978fb50f56
+  Response ID/status/incomplete reason: resp_068b8fa9c0671c12016b07c810fbdc87d28b86000513202526/completed/None
+  Tokens input/cached/output/reasoning/total: 3318/3315/187/0/3505
+  Latency overall/API: 1.986s/1.986267299973406s; errors: None
+  Generated answer (verbatim):
+The issue was that Go SDK v0.6.1 encoded the customer’s `[]float32` vector as a base64 binary blob. In the mixed text/vector batch, the server’s fallback decoding and missing dimension pre-validation could misread the vector length; the supplied 1536-dimensional vector also did not match the model’s expected 2048 dimensions. [dsid_4c2d42d2b7364b5daff0dc978fb50f56]
+
+The temporary workaround was to send precomputed vectors as explicit JSON arrays of numbers—convert the `[]float32` to `[]float64` (or `[]interface{}`) before calling `Create`—or recompute the vectors with `redwood-embed-pro-v3`. [dsid_4c2d42d2b7364b5daff0dc978fb50f56]
+
+  evidence_complete prompt:
+  Correctness/completeness: CORRECT/COMPLETE; notes: Correct Go SDK cause and workaround; code slice syntax is ignored and complete document citations validate.
+  Citations: valid; cited IDs: dsid_4c2d42d2b7364b5daff0dc978fb50f56
+  Response ID/status/incomplete reason: resp_0d7944f385ed26a6016b07c812f5ac87d2a91c6ae12ddba70b/completed/None
+  Tokens input/cached/output/reasoning/total: 3377/0/201/0/3578
+  Latency overall/API: 1.756s/1.7559800000162795s; errors: None
+  Generated answer (verbatim):
+The issue had two causes: BetaAnalytics sent 1,536-dimensional vectors from a legacy model to `redwood-embed-pro-v3`, which expects 2,048 dimensions; and Go SDK v0.6.1 serialized the `[]float32` vectors as base64 blobs, which the server’s mixed-batch path could misinterpret. The batch fast-path also lacked pre-validation, contributing to runtime failures under load. [dsid_4c2d42d2b7364b5daff0dc978fb50f56]
+
+The recommended temporary workaround was to send precomputed vectors as explicit JSON arrays of numbers—convert `[]float32` to `[]float64` (or `[]interface{}`) before calling `Create`. Alternatively, recompute the vectors with `redwood-embed-pro-v3`. [dsid_4c2d42d2b7364b5daff0dc978fb50f56]
+
+============================================================================================
+H6: How does the quantization_profile_ref registry protection handle negative caching, concurrent reads, and registry errors?
+Reference facts (evaluation only): 15-second negative cache for select failures; singleflight coalescing; fail open to baseline on rate-limit/error
+-- v8_vector: frozen retrieval context --
+Context SHA-256: e80e6ae518688e22705a35b6aee5b071c9d1d541bd03df1589513424bf5bc88b; source spans: 1; proxy tokens: 1106
+Retrieved parent IDs: dsid_f75de9d0fb7c414883cdb2cb1da29a93
+Document recall: 1.000; fact coverage: 4/4; passage coverage: 1/1
+  original prompt:
+  Correctness/completeness: CORRECT/COMPLETE; notes: Completed answer covers the requested facts with source support.
+  Citations: valid; cited IDs: dsid_f75de9d0fb7c414883cdb2cb1da29a93
+  Response ID/status/incomplete reason: resp_08c27b54b41e1370016b07c81b18a487d2886caf10afcca8d2/completed/None
+  Tokens input/cached/output/reasoning/total: 1035/1032/227/0/1262
+  Latency overall/API: 2.065s/2.0647624999983236s; errors: None
+  Generated answer (verbatim):
+- **Negative caching:** NotFound, SchemaInvalid, and Incompatible responses are negatively cached for 15 seconds by default, with the TTL configurable. This limits repeated lookups without hiding newly published profiles for long. [dsid_f75de9d0fb7c414883cdb2cb1da29a93]
+- **Concurrent reads:** A per-process metadata cache and singleflight request coalescing let concurrent resolves for the same profile share one in-flight registry fetch. The tests verify that 500 parallel resolves make at most one fetch per profile within a TTL window. [dsid_f75de9d0fb7c414883cdb2cb1da29a93]
+- **Registry errors:** Transient errors get bounded retries with jittered backoff. If the outbound rate limit is exhausted—or applicability cannot be confirmed—the resolver fails open to baseline precision and records an explicit outcome such as `rate_limited` or `error` in metrics and logs. [dsid_f75de9d0fb7c414883cdb2cb1da29a93]
+
+  evidence_complete prompt:
+  Correctness/completeness: CORRECT/COMPLETE; notes: Completed answer covers the requested facts with source support.
+  Citations: valid; cited IDs: dsid_f75de9d0fb7c414883cdb2cb1da29a93
+  Response ID/status/incomplete reason: resp_004902b53af54903016b07c818e65087d298ddf503488f6ce5/completed/None
+  Tokens input/cached/output/reasoning/total: 1094/1091/259/0/1353
+  Latency overall/API: 2.212s/2.2119984999881126s; errors: None
+  Generated answer (verbatim):
+- **Negative caching:** The L1 cache keeps NotFound and incompatible-profile results for 15 seconds by default, limiting repeated registry reads while reducing the chance of masking a newly published profile for long. The review also says negative caching is limited to NotFound, SchemaInvalid, and Incompatible responses. A negative-cache-hit metric was added. [dsid_f75de9d0fb7c414883cdb2cb1da29a93]
+- **Concurrent reads:** Singleflight-style coalescing makes concurrent requests for the same profile ID share one in-flight fetch. A test with 500 concurrent resolves verifies at most one registry fetch per profile within a TTL window. [dsid_f75de9d0fb7c414883cdb2cb1da29a93]
+- **Registry errors:** Transient errors receive bounded retries with jittered backoff. If the outbound rate limit is exhausted, resolution fails open to baseline precision and reports `resolution_outcome=rate_limited`; registry errors also have an explicit `error` outcome. The document does not specify the precise fallback behavior for errors other than rate-limit exhaustion. [dsid_f75de9d0fb7c414883cdb2cb1da29a93]
+
+-- hybrid_rrf: frozen retrieval context --
+Context SHA-256: bf4c61857743d9e7fdfcb68da5e9ce6ef562d1552daf1ce2d8e579c6df20e44a; source spans: 1; proxy tokens: 1106
+Retrieved parent IDs: dsid_f75de9d0fb7c414883cdb2cb1da29a93
+Document recall: 1.000; fact coverage: 4/4; passage coverage: 1/1
+  original prompt:
+  Correctness/completeness: CORRECT/COMPLETE; notes: Completed answer covers the requested facts with source support.
+  Citations: valid; cited IDs: dsid_f75de9d0fb7c414883cdb2cb1da29a93
+  Response ID/status/incomplete reason: resp_0936bbf6bd39ef51016b07c816e0fc87d2b20bd0f2cff15b5b/completed/None
+  Tokens input/cached/output/reasoning/total: 1035/1032/235/0/1270
+  Latency overall/API: 2.003s/2.002957199991215s; errors: None
+  Generated answer (verbatim):
+- **Negative caching:** NotFound, SchemaInvalid, and Incompatible responses are negatively cached for 15 seconds by default, with the TTL configurable. This limits repeated registry requests while reducing the chance of masking a newly published profile for long. [dsid_f75de9d0fb7c414883cdb2cb1da29a93]
+- **Concurrent reads:** An L1 cache stores resolved metadata and validation summaries, and singleflight coalesces concurrent fetches for the same profile ID into one in-flight registry request. The concurrency test uses 500 parallel resolves and checks for at most one fetch per profile within the TTL window. [dsid_f75de9d0fb7c414883cdb2cb1da29a93]
+- **Registry errors and limits:** Transient errors get jittered backoff and bounded retries. If the rate limit is exhausted, resolution fails open to baseline precision and reports `rate_limited`; other error and fallback outcomes are also exposed through logs and metrics. [dsid_f75de9d0fb7c414883cdb2cb1da29a93]
+
+  evidence_complete prompt:
+  Correctness/completeness: CORRECT/COMPLETE; notes: Completed answer covers the requested facts with source support.
+  Citations: valid; cited IDs: dsid_f75de9d0fb7c414883cdb2cb1da29a93
+  Response ID/status/incomplete reason: resp_0c05a723b17e8f15016b07c814b70487d29beb7d1497aa9949/completed/None
+  Tokens input/cached/output/reasoning/total: 1094/0/269/0/1363
+  Latency overall/API: 2.171s/2.1708705999772064s; errors: None
+  Generated answer (verbatim):
+- **Negative caching:** NotFound, SchemaInvalid, and Incompatible responses are cached for 15 seconds by default, with the TTL configurable. This short TTL helps avoid repeated fetches without hiding newly published profiles for long. A negative-cache-hit metric is also provided. [dsid_f75de9d0fb7c414883cdb2cb1da29a93]
+- **Concurrent reads:** An L1 cache stores resolved profile metadata and validation summaries, and singleflight coalesces concurrent requests for the same profile ID into one in-flight registry fetch. The cache TTL defaults to 60 seconds with 10% jitter. A test with 500 concurrent resolves verifies at most one fetch per profile within a TTL window. [dsid_f75de9d0fb7c414883cdb2cb1da29a93]
+- **Registry errors:** Transient errors get jittered backoff and bounded retries. If the per-pod rate limiter is exhausted, resolution fails open to baseline precision rather than applying an unconfirmed profile, and records `resolution_outcome=rate_limited`. Errors also have an explicit `resolution_outcome=error` for logs and metrics. [dsid_f75de9d0fb7c414883cdb2cb1da29a93]
+
+============================================================================================
+H7: Which uptime, capacity, maintenance-notice, and credit terms remain under negotiation for Larchmont Dedicated?
+Reference facts (evaluation only): 99.995% customer ask versus 99.95% Redwood draft; 32 pinned GPUs plus 16 burst capacity plan; 30-day customer versus 14-day standard maintenance notice; credit cap/payout unresolved
+-- v8_vector: frozen retrieval context --
+Context SHA-256: eb3f4f57d6312fdf479b11f220839f14ecbe8a7ea0421a399a97a149bd9183b7; source spans: 1; proxy tokens: 1196
+Retrieved parent IDs: dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4
+Document recall: 1.000; fact coverage: 4/4; passage coverage: 1/1
+  original prompt:
+  Correctness/completeness: CORRECT/COMPLETE; notes: Completed answer covers the requested facts with source support.
+  Citations: valid; cited IDs: dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4
+  Response ID/status/incomplete reason: resp_0a3d5c83c5072c38016b07c81d2e3487d2bd64425ed44985cc/completed/None
+  Tokens input/cached/output/reasoning/total: 1198/1195/273/0/1471
+  Latency overall/API: 2.132s/2.132273500028532s; errors: None
+  Generated answer (verbatim):
+- **Uptime:** Redwood’s draft offers **99.95%**; Larchmont wants **99.995%** for core inference endpoints. [dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4]
+- **Capacity:** Larchmont wants **32 reserved A100-class-equivalent GPUs**, with an optional **16-GPU burst pool**. A refined capacity plan is still due, including expected p95 performance. [dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4]
+- **Maintenance notice:** Larchmont requests **30 days’ advance notice**; Redwood’s standard is **14 days** for planned maintenance. [dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4]
+- **Credits:** Redwood’s standard is sliding credits based on minutes below SLA, capped at **100% of the monthly fee**. Larchmont seeks a tiered schedule tied to downtime and SLA shortfall, a **150% cap**, and faster payout cadence. [dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4]
+
+  evidence_complete prompt:
+  Correctness/completeness: CORRECT/COMPLETE; notes: Completed answer covers the requested facts with source support.
+  Citations: valid; cited IDs: dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4
+  Response ID/status/incomplete reason: resp_02a230f787440f3a016b07c81f4d1c87d2a313a3b023a710b3/completed/None
+  Tokens input/cached/output/reasoning/total: 1257/0/286/0/1543
+  Latency overall/API: 2.025s/2.0249300000141375s; errors: None
+  Generated answer (verbatim):
+- **Uptime:** Redwood’s draft is **99.95%**; Larchmont is asking for **99.995%** for core inference endpoints. [dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4]
+- **Capacity:** Larchmont wants a reserved baseline of **32 A100-class GPUs**, with an optional **16-GPU burst pool**. The refined capacity plan, including expected p95 latency, is still pending. [dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4]
+- **Maintenance notice:** Larchmont requests **30 days’ advance notice** for planned maintenance; Redwood’s standard is **14 days**, so feasibility and terms remain unresolved. [dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4]
+- **Credits:** Redwood’s draft uses pro-rata/sliding credits, capped at **100% of the monthly fee**. Larchmont seeks a tiered schedule tied to downtime and performance below SLA, a **150% cap**, and faster payout cadence; alternatives remain under discussion. [dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4]
+
+-- hybrid_rrf: frozen retrieval context --
+Context SHA-256: 5e0306cd81cfc4871845a0fac72a819f0043492b952904b7611174a078476268; source spans: 1; proxy tokens: 1196
+Retrieved parent IDs: dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4
+Document recall: 1.000; fact coverage: 4/4; passage coverage: 1/1
+  original prompt:
+  Correctness/completeness: CORRECT/COMPLETE; notes: Completed answer covers the requested facts with source support.
+  Citations: valid; cited IDs: dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4
+  Response ID/status/incomplete reason: resp_0a4a49177ab5b819016b07c821564087d2a595c370343084ef/completed/None
+  Tokens input/cached/output/reasoning/total: 1198/1195/271/0/1469
+  Latency overall/API: 2.238s/2.2377257999614812s; errors: None
+  Generated answer (verbatim):
+- **Uptime:** Redwood’s draft is **99.95%**; Larchmont wants **99.995%** for core inference endpoints. [dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4]
+- **Capacity:** Larchmont wants **32 reserved A100-class GPUs**, with an optional **16-GPU burst pool**. A refined capacity plan is still due, so the arrangement remains to be finalized. [dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4]
+- **Maintenance notice:** Larchmont requests **30 days’ advance notice**; Redwood’s standard is **14 days** for planned maintenance. [dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4]
+- **Credits:** Redwood’s standard is a sliding, pro-rata credit schedule capped at **100% of the monthly fee**. Larchmont seeks tiered credits tied to downtime and SLA shortfall, a **150% cap**, and faster payout cadence. [dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4]
+
+  evidence_complete prompt:
+  Correctness/completeness: CORRECT/COMPLETE; notes: Completed answer covers the requested facts with source support.
+  Citations: valid; cited IDs: dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4
+  Response ID/status/incomplete reason: resp_0cf43dff012eeeb1016b07c823931c87d29cf03593b6d12577/completed/None
+  Tokens input/cached/output/reasoning/total: 1257/1254/309/0/1566
+  Latency overall/API: 2.309s/2.3083645000006072s; errors: None
+  Generated answer (verbatim):
+- **Uptime:** Redwood’s draft is **99.95%**; Larchmont wants **99.995%** for core inference endpoints. [dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4]
+- **Capacity:** Larchmont wants a **32-GPU A100-class-equivalent reserved pool**, with an optional **16-GPU burst pool**. Redwood’s refined capacity plan, including expected p95 performance, is still due; the documents do not state that this capacity is finalized. [dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4]
+- **Maintenance notice:** Larchmont requests **30 days’ advance notice** and quarterly two-hour windows; Redwood’s standard is **14 days** for planned maintenance. Feasibility of the longer notice remains under review. [dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4]
+- **Credits:** Redwood proposes pro-rata/sliding credits, capped at **100% of monthly fees**. Larchmont wants a tiered schedule tied to downtime and performance below SLA, a **150% cap**, and faster payouts. Alternative credit options are to be circulated for review. [dsid_aa1ad5fc8ec34acbb70f1e3a8a47c7e4]
+
+============================================================================================
+H8: How should the quota enforcement fix classify 429 responses and choose RateLimit headers when fallback routing changes the rejecting limiter?
+Reference facts (evaluation only): distinguish quota_exceeded from per-route and concurrency limits; headers from actual rejecting policy bucket; single decision object through response composition
+-- v8_vector: frozen retrieval context --
+Context SHA-256: 6c5bff8d6db6175554dc3e1bfa91b7ca7b7229cc9348cbf1efbb7fae80976838; source spans: 1; proxy tokens: 1935
+Retrieved parent IDs: dsid_d0c88fbf235240c7b267af2935f97c49
+Document recall: 1.000; fact coverage: 4/4; passage coverage: 1/1
+  original prompt:
+  Correctness/completeness: CORRECT/COMPLETE; notes: Completed answer covers the requested facts with source support.
+  Citations: valid; cited IDs: dsid_d0c88fbf235240c7b267af2935f97c49
+  Response ID/status/incomplete reason: resp_0a238a89b8317c1a016b07c82c217c87d28e159da03cc63599/completed/None
+  Tokens input/cached/output/reasoning/total: 1853/1850/147/0/2000
+  Latency overall/API: 1.548s/1.548013899999205s; errors: None
+  Generated answer (verbatim):
+Classify the 429 according to the limiter that actually rejected the request: use `rate_limited` for a route or concurrency limiter, and `quota_exceeded` for account quota. If multiple limiters were evaluated, prefer the one that returned deny. [dsid_d0c88fbf235240c7b267af2935f97c49]
+
+Generate the error classification and RateLimit headers from the same rejection-time `RateLimitDecision`. That ensures the headers reflect the rejecting limiter’s bucket—even after fallback routing—instead of a pre-fallback or account-quota context. [dsid_d0c88fbf235240c7b267af2935f97c49]
+
+  evidence_complete prompt:
+  Correctness/completeness: CORRECT/COMPLETE; notes: Completed answer covers the requested facts with source support.
+  Citations: valid; cited IDs: dsid_d0c88fbf235240c7b267af2935f97c49
+  Response ID/status/incomplete reason: resp_09097f9a3385d101016b07c82a72c887d2826143a3124cd491/completed/None
+  Tokens input/cached/output/reasoning/total: 1912/1909/178/0/2090
+  Latency overall/API: 1.665s/1.664890399959404s; errors: None
+  Generated answer (verbatim):
+Classify the 429 according to the limiter that actually rejected the request: use `rate_limited` for a route or concurrency limiter, and `quota_exceeded` for account quota. If multiple limiters were evaluated, the rejecting limiter takes precedence. [dsid_d0c88fbf235240c7b267af2935f97c49]
+
+Generate the error classification and RateLimit headers from the same rejection-time `RateLimitDecision`, preserving it through fallback routing. The `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` values should reflect the rejecting limiter’s bucket—not a pre-fallback route or account-quota bucket. Include `Retry-After` when meaningful and omit it otherwise. [dsid_d0c88fbf235240c7b267af2935f97c49]
+
+-- hybrid_rrf: frozen retrieval context --
+Context SHA-256: d8f3f0f12b0f68c3495823b1327e9a08d18b3dfa16746b9165e3a2f9ff45bc67; source spans: 1; proxy tokens: 1935
+Retrieved parent IDs: dsid_d0c88fbf235240c7b267af2935f97c49
+Document recall: 1.000; fact coverage: 4/4; passage coverage: 1/1
+  original prompt:
+  Correctness/completeness: CORRECT/COMPLETE; notes: Completed answer covers the requested facts with source support.
+  Citations: valid; cited IDs: dsid_d0c88fbf235240c7b267af2935f97c49
+  Response ID/status/incomplete reason: resp_0224bd219819887c016b07c828dd2087d2afeb0178aad3c16b/completed/None
+  Tokens input/cached/output/reasoning/total: 1853/1850/145/0/1998
+  Latency overall/API: 1.708s/1.7082953000208363s; errors: None
+  Generated answer (verbatim):
+Classify the 429 according to the limiter that actually rejected the request: use `rate_limited` for a route or concurrency limiter, and `quota_exceeded` for account quota. If multiple limiters were evaluated, use the rejecting limiter’s decision. [dsid_d0c88fbf235240c7b267af2935f97c49]
+
+Generate the error classification and RateLimit headers from that same rejection decision, so headers reflect the rejecting limiter’s bucket—even when fallback routing changes the route. Include `Retry-After` when meaningful; otherwise omit it. [dsid_d0c88fbf235240c7b267af2935f97c49]
+
+  evidence_complete prompt:
+  Correctness/completeness: CORRECT/COMPLETE; notes: Completed answer covers the requested facts with source support.
+  Citations: valid; cited IDs: dsid_d0c88fbf235240c7b267af2935f97c49
+  Response ID/status/incomplete reason: resp_0966bbbcf9007a76016b07c825e60487d29b157467731e3b0b/completed/None
+  Tokens input/cached/output/reasoning/total: 1912/0/328/0/2240
+  Latency overall/API: 2.845s/2.845065400004387s; errors: None
+  Generated answer (verbatim):
+For a 429, classification and headers should use the same `RateLimitDecision` captured at the point of rejection—not a “best available” or pre-fallback context. [dsid_d0c88fbf235240c7b267af2935f97c49]
+
+- If the rejecting limiter is a route or concurrency limiter, classify the response as `rate_limited`; include `Retry-After` when available. [dsid_d0c88fbf235240c7b267af2935f97c49]
+- If the rejecting limiter is account quota, classify it as `quota_exceeded`. If multiple limiters were evaluated, use the one that actually denied the request. [dsid_d0c88fbf235240c7b267af2935f97c49]
+- Generate `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` from that same rejecting limiter’s bucket. Emit `Retry-After` only when meaningful; otherwise omit it. Thus, if fallback routing changes which limiter rejects the request, the classification and headers must reflect the fallback-path rejecting limiter, not the original route or account-quota bucket. [dsid_d0c88fbf235240c7b267af2935f97c49]
+- The proposed fix also calls for an allowlisted internal `x-redwood-ratelimit-source` header to identify the rejection source; it should not be exposed broadly. [dsid_d0c88fbf235240c7b267af2935f97c49]
+
+Regression tests: python -m pytest -q -> 37 passed, 1 skipped in 0.49s.
